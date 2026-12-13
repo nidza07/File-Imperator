@@ -1,0 +1,13 @@
+[alias]
+xtask = "run -p xtask --release --"
+gen-pot = "run -p xtask --release -- gen-pot"
+
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+# bindgen in wxdragon-sys needs libclang; installed with `winget install LLVM.LLVM`.
+[env]
+LIBCLANG_PATH = { value = "C:\\Program Files\\LLVM\\bin", force = false }

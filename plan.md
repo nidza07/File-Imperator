@@ -11,18 +11,24 @@ Read this file first in every session. Keep it short: update the status checkbox
 
 ## Status
 
-Nothing is implemented yet. Phase 0 is next.
+Phase 0 done (not yet checked with a screen reader). Phase 1 is next.
+
+## Building
+- Needs LLVM (libclang, for wxdragon-sys bindgen): `winget install LLVM.LLVM`; `.cargo/config.toml` sets `LIBCLANG_PATH`. The first build compiles wxWidgets (slow).
+- Needs gettext tools (`xgettext`, `msgfmt`) on `PATH` for translations.
+- `cargo test -p fi-core`, `cargo clippy --workspace --all-targets`, `cargo fmt --all`.
+- `cargo gen-pot` regenerates `po/file-imperator.pot` (includes strings from wx-utils).
 
 ## Phases
 
 Each phase ends with a build that runs, and is checked by hand with NVDA (and ideally JAWS/Narrator).
 
 ### Phase 0: Skeleton
-- [ ] Cargo workspace (`crates/file-imperator` GUI, `crates/fi-core` non-GUI logic), lints and release profile copied from Paperback
-- [ ] Dependencies: wxdragon, patois (+ patois-build), live-region, quiet-list, wx-utils, windows, toml, serde, tracing
-- [ ] Main frame with an empty menu bar, single instance, logging
-- [ ] Config file (TOML in `%APPDATA%\File Imperator\config.toml`), load and save
-- [ ] Translation setup: `po/` folder, `.pot` extraction, `tr!`-style calls everywhere from day one
+- [x] Cargo workspace (`crates/file-imperator` GUI, `crates/fi-core` non-GUI logic), lints and release profile copied from Paperback
+- [x] Dependencies: wxdragon, patois (+ patois-build), live-region, quiet-list, wx-utils, windows, toml, serde, tracing
+- [x] Main frame with a menu bar (File: Quit; Edit empty), hidden live region, app manifest (Common Controls v6, via shipfitter), single instance (doorbell), logging (logkeeper, to the config folder)
+- [x] Config file (TOML in `%APPDATA%\File Imperator\config.toml`), load and save
+- [x] Translation setup: `po/` folder, `cargo gen-pot`, `patois::t()` for every string
 
 ### Phase 1: Views
 - [ ] `View` model in core: path, name, listing (sorted: folders first, then files, natural order)
