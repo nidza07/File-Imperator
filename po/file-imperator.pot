@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: file-imperator 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-13 02:50+0100\n"
+"POT-Creation-Date: 2026-12-15 02:59+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -22,6 +22,10 @@ msgstr ""
 msgid "File Imperator"
 msgstr ""
 
+#. TRANSLATORS: Default name of a view; {number} counts from 1. Lower case, as it follows the folder name: "Downloads, view 1"
+msgid "view {number}"
+msgstr ""
+
 #. TRANSLATORS: File menu item that closes the app
 msgid "&Quit"
 msgstr ""
@@ -32,6 +36,29 @@ msgstr ""
 
 #. TRANSLATORS: Top-level "Edit" menu in the menu bar
 msgid "&Edit"
+msgstr ""
+
+msgid "{folder}, {view}"
+msgstr ""
+
+#. TRANSLATORS: Announced when Back is pressed in a view that has no earlier folder to return to
+msgid "No previous folder"
+msgstr ""
+
+#. TRANSLATORS: Announced when a folder can't be opened; {folder} is its name, {error} the reason, such as "Access is denied."
+msgid "Couldn't open {folder}: {error}"
+msgstr ""
+
+#. TRANSLATORS: Announced on opening a folder with nothing in it
+msgid "Empty folder"
+msgstr ""
+
+#. TRANSLATORS: Announced when the folder a view shows is deleted or becomes unreadable; {folder} is its name
+msgid "{folder} is no longer available"
+msgstr ""
+
+#. TRANSLATORS: Name of the list of drives, as a view's accessible name begins: "Drives, view 1"
+msgid "Drives"
 msgstr ""
 
 #. TRANSLATORS: Label for the cancellation button

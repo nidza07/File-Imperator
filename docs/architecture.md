@@ -18,8 +18,7 @@ Keep `fi-core` free of wxDragon so it can be unit tested.
 | wxdragon | GUI, native controls |
 | patois (`wx` feature) + patois-build | gettext translations, plural forms |
 | live-region | polite screen reader announcements |
-| quiet-list | list updates without re-announcing items |
-| wx-utils | translated dialogs, progress windows, shortcuts, tasks |
+| wx-utils (`tasks`) | translated dialogs, progress windows, shortcuts; UI-thread async tasks with `background_blocking` for listing and watching |
 | windows | Win32 / COM shell APIs |
 | serde + toml | config file |
 | tracing | logging |
@@ -29,9 +28,11 @@ See `D:\github\paperback\crates\paperback\Cargo.toml` for versions and feature s
 ## Feature to API map
 | Feature | API |
 |---|---|
-| Listing, file times, size | `std::fs` / `FindFirstFileExW` (fast, gives attributes and times in one call) |
+| Listing, file times, size | `std::fs::read_dir` (on Windows its metadata comes from the listing itself); sorted with `StrCmpLogicalW` |
+| Drive list | `GetLogicalDrives`, `GetVolumeInformationW` (readable?), `SHGetFileInfoW(SHGFI_DISPLAYNAME)` for the label; changes polled via `GetLogicalDrives` |
+| Hidden items | Explorer's settings via `SHGetSetSettings` (`SSF_SHOWALLOBJECTS`, `SSF_SHOWSUPERHIDDEN`) |
 | Cloud status | file attributes `RECALL_ON_DATA_ACCESS`, `PINNED`, `UNPINNED`, `OFFLINE`; or `System.StorageProviderState` property |
-| Watching folders | `ReadDirectoryChangesW` (or the `notify` crate) on a worker thread, debounced |
+| Watching folders | `FindFirstChangeNotificationW` (names only) on a blocking task, settled for 200 ms (at most 1 s), then a re-list and `listing::diff` applied in place |
 | Primary action | `ShellExecuteExW` with the default verb |
 | Context menu | `SHParseDisplayName` + `IShellFolder::GetUIObjectOf` → `IContextMenu`(2/3), `QueryContextMenu`, `TrackPopupMenuEx`, `InvokeCommand`; forward `WM_INITMENUPOPUP`/`WM_DRAWITEM`/`WM_MENUCHAR` for submenus such as Send to |
 | Secondary action | same `IContextMenu`; store the canonical verb from `GetCommandString(GCS_VERBW)`, falling back to the menu item text when an item has no verb |
@@ -43,8 +44,9 @@ See `D:\github\paperback\crates\paperback\Cargo.toml` for versions and feature s
 | Undo | own stack of reversible records (rename, move, copy → delete copy, new item → delete, recycle → restore from Recycle Bin) |
 
 ## UI notes
-- Each view: one-column `ListCtrl` (report mode, no header) so Win32 ListView multi-select keys work natively. Its accessible name is set on every navigation.
-- Tab handling: intercept Tab / Shift+Tab on the lists and move focus to the next/previous view; no other control accepts focus from the keyboard in the main window.
+- Each view (`view_pane.rs`): one-column `ListCtrl` (report mode, no header) so Win32 ListView multi-select keys work natively. Its accessible name is set on every navigation. Its model is `fi_core::view::View` (location, listing, history); a `Location` is a folder or the drive list.
+- Navigation lists the target folder first and only then commits it to the view, so a failure changes nothing. A generation counter drops listings that arrive after the view has moved on.
+- Keys: the frame's char hook handles Tab / Shift+Tab (next/previous view) and passes other keys to the focused view (Backspace, Alt+Left, Alt+Up, Space). `ListCtrl` has no window events of its own in wxDragon, so column sizing hangs off the panel's size event.
 - Detail announcement: a single one-shot timer restarted on every focus change/key press; on fire, read details for the focused item and send them to the polite live region.
 - "Last focused view": tracked in the frame on focus events; all File and Edit commands target it.
 - Long operations never run on the UI thread; results come back through wx events/tasks and are announced.
@@ -56,7 +58,7 @@ confirmations = true
 detail_delay_ms = 1500
 [[views]]                     # restored in order at startup
 name = "view 1"
-start = "C:\\"                # starting folder (Alt+Up)
+start = "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}"  # starting location (Alt+Up): this string is the drive list
 current = "C:\\Windows"       # folder open at exit
 [secondary_actions]
 ".html" = { verb = "...", label = "Edit with Notepad++" }

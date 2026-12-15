@@ -7,6 +7,7 @@ mod app;
 mod main_window;
 mod menu;
 mod translations;
+mod view_pane;
 
 use std::path::PathBuf;
 
@@ -30,7 +31,7 @@ fn main() {
 	};
 	let log_dir = paths::config_dir().unwrap_or_else(|| PathBuf::from("."));
 	let _log_guard = Logkeeper::new(log_dir, "file-imperator")
-		.with_crates(["file_imperator", "fi_core", "wx_utils", "quiet_list"])
+		.with_crates(["file_imperator", "fi_core", "wx_utils"])
 		.init(Level::Debug);
 	tracing::info!(version = env!("CARGO_PKG_VERSION"), "starting");
 	if door.is_none() {

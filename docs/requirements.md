@@ -12,9 +12,10 @@ The full feature spec, derived from [prompt.md](../prompt.md). The plan's checkb
 
 ### Views
 - At start there are two views:
-  - View 1: root of the system drive (configurable start folder).
-  - View 2: the user profile folder (configurable start folder).
-- Each view is a list of the contents of its current folder. Views work independently.
+  - View 1: the list of drives (configurable starting location).
+  - View 2: the user profile folder (configurable starting location).
+- Each view is a list of the contents of its current folder, or of the drives. Views work independently.
+- The drive list shows every drive that can be accessed, one item each as "<drive letter>: <drive label>" (e.g. "C: Local Disk"). Enter opens the drive's root folder. Its accessible label is "Drives, <view name>".
 - The user can add views (Ctrl+T) and close them (Ctrl+W).
 - Tab moves to the next view, Shift+Tab to the previous one, cycling through all views. No other control is in the tab order.
 - Accessible label of each list: current folder name (not full path), comma, view name. Example: "Downloads, view 1". View names default to "view N" and can be renamed (Ctrl+R).

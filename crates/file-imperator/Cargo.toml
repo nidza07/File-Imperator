@@ -15,9 +15,8 @@ fi-core = { workspace = true }
 live-region = "0.3.3"
 logkeeper = "0.1.0"
 patois = { workspace = true, features = ["wx"] }
-quiet-list = "0.1.2"
 tracing = { workspace = true }
-wx-utils = "0.5.3"
+wx-utils = { version = "0.5.3", features = ["tasks"] }
 wxdragon = { version = "0.9.25", default-features = false }
 windows = { workspace = true, features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 

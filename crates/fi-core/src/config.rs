@@ -5,11 +5,13 @@ use std::{
 	error::Error,
 	fmt::{self, Display, Formatter},
 	fs, io,
-	path::{Path, PathBuf},
+	path::Path,
 };
 
 use serde::{Deserialize, Serialize};
 use toml::de;
+
+use crate::location::Location;
 
 /// Default wait before an item's details are announced.
 pub const DEFAULT_DETAIL_DELAY_MS: u64 = 1500;
@@ -43,11 +45,11 @@ impl Default for Config {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ViewConfig {
 	pub name: String,
-	/// The starting folder, where Alt+Up returns.
-	pub start: PathBuf,
-	/// The folder open when the app last closed.
+	/// Where Alt+Up returns: a folder, or the drive list (written as [`crate::location::DRIVES_PARSING_NAME`]).
+	pub start: Location,
+	/// Where the view was when the app last closed.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
-	pub current: Option<PathBuf>,
+	pub current: Option<Location>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -124,7 +126,10 @@ impl Config {
 
 #[cfg(test)]
 mod tests {
+	use std::path::PathBuf;
+
 	use super::*;
+	use crate::location::DRIVES_PARSING_NAME;
 
 	fn sample() -> Config {
 		let mut config = Config {
@@ -132,11 +137,11 @@ mod tests {
 			confirmations: false,
 			detail_delay_ms: 900,
 			views: vec![
-				ViewConfig { name: "view 1".into(), start: PathBuf::from("C:\\"), current: None },
+				ViewConfig { name: "view 1".into(), start: Location::Drives, current: None },
 				ViewConfig {
 					name: "Projects".into(),
-					start: PathBuf::from("C:\\Users\\me"),
-					current: Some(PathBuf::from("C:\\Users\\me\\Downloads")),
+					start: PathBuf::from("C:\\Users\\me").into(),
+					current: Some(PathBuf::from("C:\\Users\\me\\Downloads").into()),
 				},
 			],
 			secondary_actions: BTreeMap::new(),
@@ -151,6 +156,12 @@ mod tests {
 	fn round_trips_through_toml() {
 		let config = sample();
 		assert_eq!(Config::from_toml(&config.to_toml()).unwrap(), config);
+	}
+
+	#[test]
+	fn the_drive_list_is_written_as_this_pc() {
+		let text = sample().to_toml();
+		assert!(text.contains(DRIVES_PARSING_NAME), "{text}");
 	}
 
 	#[test]
