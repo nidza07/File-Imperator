@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: file-imperator 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-15 02:59+0100\n"
+"POT-Creation-Date: 2026-12-15 15:40+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -41,6 +41,38 @@ msgstr ""
 msgid "{folder}, {view}"
 msgstr ""
 
+#. TRANSLATORS: Announced when a file can't be opened; {file} is its name, {error} the reason
+msgid "Couldn't open {file}: {error}"
+msgstr ""
+
+#. TRANSLATORS: Announced when Shift+Enter is pressed on a folder or drive
+msgid "Folders have no secondary action"
+msgstr ""
+
+#. TRANSLATORS: Announced when Shift+Enter is pressed on a file whose name has no extension
+msgid "Files without an extension have no secondary action"
+msgstr ""
+
+#. TRANSLATORS: Announced when Shift+Enter is pressed on a file type with no secondary action set; {extension} is like ".txt"
+msgid "No secondary action is set for {extension} files"
+msgstr ""
+
+#. TRANSLATORS: Announced when a file's context menu lacks its secondary action; {action} is the menu command, such as "Edit with Notepad++", {file} the file's name
+msgid "{action} isn't available for {file}"
+msgstr ""
+
+#. TRANSLATORS: Announced when a context-menu command fails; {action} is the command, such as "Edit with Notepad++", {error} the reason
+msgid "Couldn't run {action}: {error}"
+msgstr ""
+
+#. TRANSLATORS: Announced when the context menu is asked for in the drive list with no drive selected
+msgid "No drive selected"
+msgstr ""
+
+#. TRANSLATORS: Announced when the context menu can't be shown, or its command fails; {error} is the reason
+msgid "Context menu failed: {error}"
+msgstr ""
+
 #. TRANSLATORS: Announced when Back is pressed in a view that has no earlier folder to return to
 msgid "No previous folder"
 msgstr ""
@@ -59,6 +91,34 @@ msgstr ""
 
 #. TRANSLATORS: Name of the list of drives, as a view's accessible name begins: "Drives, view 1"
 msgid "Drives"
+msgstr ""
+
+#. TRANSLATORS: A drive's details; {free} and {total} are sizes, such as "120 GB free of 476 GB"
+msgid "{free} free of {total}"
+msgstr ""
+
+#. TRANSLATORS: Part of an item's details; {time} is its date and time
+msgid "Modified {time}"
+msgstr ""
+
+#. TRANSLATORS: Part of an item's details, after the modified time; {time} is its date and time
+msgid "created {time}"
+msgstr ""
+
+#. TRANSLATORS: Cloud status of a file only in the cloud, downloaded when opened
+msgid "online-only"
+msgstr ""
+
+#. TRANSLATORS: Cloud status of a downloaded cloud file, which may be freed up again
+msgid "available on this device"
+msgstr ""
+
+#. TRANSLATORS: Cloud status of a cloud file set to "Always keep on this device"
+msgid "always kept on this device"
+msgstr ""
+
+#. TRANSLATORS: Separates the parts of an item's details: "Modified 15/12/2026 10:30, created ..."
+msgid ", "
 msgstr ""
 
 #. TRANSLATORS: Label for the cancellation button

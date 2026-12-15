@@ -1,6 +1,9 @@
 //! A view: one location's listing (a folder, or the drive list), the view's name and starting location, and its history.
 
-use std::{mem, path::Path};
+use std::{
+	mem,
+	path::{Path, PathBuf},
+};
 
 use crate::{
 	config::ViewConfig,
@@ -81,6 +84,15 @@ impl View {
 		match &self.current {
 			Location::Drives => listing::drive_root(&entry.name).map(Location::Folder),
 			Location::Folder(folder) => Some(Location::Folder(folder.join(&entry.name))),
+		}
+	}
+
+	/// The full path of the item at `index`: a file or folder in the current folder, or a drive's root.
+	pub fn path(&self, index: usize) -> Option<PathBuf> {
+		let entry = self.entries.get(index)?;
+		match &self.current {
+			Location::Drives => listing::drive_root(&entry.name),
+			Location::Folder(folder) => Some(folder.join(&entry.name)),
 		}
 	}
 
@@ -180,6 +192,8 @@ mod tests {
 		assert_eq!(view.target(0), Some(folder("D:\\docs")));
 		assert_eq!(view.target(1), None);
 		assert_eq!(view.target(2), None);
+		assert_eq!(view.path(1), Some(PathBuf::from("D:\\a.txt")));
+		assert_eq!(view.path(2), None);
 	}
 
 	#[test]

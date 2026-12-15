@@ -6,12 +6,12 @@ Read this file first in every session. Keep it short: update the status checkbox
 
 - Full feature spec: [docs/requirements.md](docs/requirements.md)
 - Architecture, crates and Windows APIs: [docs/architecture.md](docs/architecture.md)
-- Original brief: [prompt.md](prompt.md)
+- Credits: the Credits section of [README.md](README.md). Credit every crate author and everyone whose idea we use there.
 - Reference app: Paperback at `D:\github\paperback` (wxDragon, patois, live-region, wx-utils usage, workspace lints, build.rs)
 
 ## Status
 
-Phases 0 and 1 done. Phase 1 was checked through MSAA (names, items, focus, selection) but not yet with a screen reader; see "To check with NVDA". Phase 2 is next.
+Phases 0, 1 and 2 done and checked with a screen reader. Phase 3 is next.
 
 ## Building
 - Needs LLVM (libclang, for wxdragon-sys bindgen): `winget install LLVM.LLVM`; `.cargo/config.toml` sets `LIBCLANG_PATH`. The first build compiles wxWidgets (slow).
@@ -25,7 +25,7 @@ Each phase ends with a build that runs, and is checked by hand with NVDA (and id
 
 ### Phase 0: Skeleton
 - [x] Cargo workspace (`crates/file-imperator` GUI, `crates/fi-core` non-GUI logic), lints and release profile copied from Paperback
-- [x] Dependencies: wxdragon, patois (+ patois-build), live-region, quiet-list, wx-utils, windows, toml, serde, tracing
+- [x] Dependencies: wxdragon, patois (+ patois-build), live-region, wx-utils, windows, toml, serde, tracing
 - [x] Main frame with a menu bar (File: Quit; Edit empty), hidden live region, app manifest (Common Controls v6, via shipfitter), single instance (doorbell), logging (logkeeper, to the config folder)
 - [x] Config file (TOML in `%APPDATA%\File Imperator\config.toml`), load and save
 - [x] Translation setup: `po/` folder, `cargo gen-pot`, `patois::t()` for every string
@@ -43,10 +43,10 @@ Each phase ends with a build that runs, and is checked by hand with NVDA (and id
 - [x] Multi-selection: Shift+arrows, Ctrl+arrows + Space
 
 ### Phase 2: Item details and actions
-- [ ] Delayed polite announcement (1.5 s, configurable) of modified, created, size, cloud status for the focused item; cancelled when focus moves
-- [ ] Primary action (Enter on file): open with association (`ShellExecuteExW`)
-- [ ] Shell context menu on Shift+F10 / Applications key (`IContextMenu`, multi-selection aware)
-- [ ] Secondary action (Shift+Enter): run the configured context-menu verb for the extension
+- [x] Delayed polite announcement (1.5 s, configurable) of modified, created, size, cloud status for the focused item; cancelled when focus moves
+- [x] Primary action (Enter on file): open with association (`ShellExecuteExW`)
+- [x] Shell context menu on Shift+F10 / Applications key (`IContextMenu`, multi-selection aware)
+- [x] Secondary action (Shift+Enter): run the configured context-menu verb for the extension (set in `config.toml` until the Settings dialog in phase 5)
 
 ### Phase 3: File menu
 - [ ] Go (Ctrl+L), New view (Ctrl+T), Rename view (Ctrl+R), Close view (Ctrl+W, closes the focused view)
@@ -80,7 +80,7 @@ Each phase ends with a build that runs, and is checked by hand with NVDA (and id
 - All shell behaviour (open, context menu, New menu, clipboard, file operations) goes through the Windows shell COM APIs so it matches Explorer.
 - Item details are never in the list item text: only in the delayed polite announcement.
 
-- Each view is a one-column `ListCtrl` in report mode (native Shift/Ctrl+Space multi-select). Not quiet-list, which is single-selection only; refreshes instead remove and insert only the rows that changed (`listing::diff`), never clearing the list.
+- Each view is a one-column `ListCtrl` in report mode (native Shift/Ctrl+Space multi-select). Refreshes remove and insert only the rows that changed (`listing::diff`), never clearing the list.
 - Hidden and protected system items follow Explorer's own settings (`SHGetSetSettings`), read at startup. Sorting uses `StrCmpLogicalW`, Explorer's order.
 - Plain Space toggles the focused item's selection, except within 1 s of typing to find an item, when it belongs to the typed name. (wxWidgets reports a plain Space as activating the item; that activation is ignored then.)
 - A folder that can't be opened leaves the view where it was and announces why. A watched folder that disappears sends the view to its nearest existing parent.
@@ -89,10 +89,13 @@ Each phase ends with a build that runs, and is checked by hand with NVDA (and id
 - A watched folder whose whole drive disappears sends the view to the drive list.
 - Views persist across restarts.
 - Permanent delete cannot be undone; undoing a Recycle Bin delete restores from the bin.
+- Item details come from one `FindFirstFileExW` (times, size, attributes, reparse tag), so a cloud file is never downloaded to read them. Times use the user's short date and time formats, sizes `StrFormatByteSizeEx` (as Explorer). A drive in the drive list announces "<free> free of <total>". Any key, focus change, or the list losing focus restarts or cancels the wait.
+- Enter and Shift+Enter act on the focused item only; the context menu acts on the selection, or on the folder's background (New, Paste...) when nothing is selected. Opening runs on a background thread (STA, `SEE_MASK_NOASYNC`) so a slow association never blocks the UI; a cancelled "Open with" dialog isn't reported.
+- The context menu is owned by the main frame, subclassed while it shows so `IContextMenu2/3` get the submenu messages. A context-menu event within 0.5 s of Shift+F10 / Applications opens at the focused item, otherwise at the mouse (wxDragon doesn't expose the event's position).
+- Secondary actions are found in the file's context menu by verb, or by menu text (access keys and case ignored) when the command has no verb. Folders and files without an extension have none.
 
 ## To check with NVDA
-- Phase 1: Does NVDA re-read the focused item when a refresh inserts or removes other rows? If it does, the views may need a custom list (quiet-list would need multi-selection).
-- Phase 1: Does NVDA say "selected" / "not selected" when Space toggles an item? On entering a folder, is the focused item enough context, or should the folder name be announced too? (Only "Empty folder" is announced now.)
+- Nothing pending.
 
 ## Open questions
 - None right now.

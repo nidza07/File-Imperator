@@ -3,6 +3,8 @@
 use std::{
 	cell::{Cell, RefCell},
 	io,
+	path::{Path, PathBuf},
+	ptr,
 	rc::Rc,
 	sync::Arc,
 	time::{Duration, Instant},
@@ -10,24 +12,43 @@ use std::{
 
 use fi_core::{
 	config::ViewConfig,
+	details::{self, CloudStatus, DriveSpace, ItemDetails},
 	listing::{self, Edit, Entry, ListOptions},
 	location::Location,
+	shell::{self, ContextMenu},
 	view::{self, Move, View},
 	watch::{Wait, Watcher},
 };
 use patois::t;
-use wx_utils::tasks::{background_blocking, spawn_for};
+use windows::Win32::{
+	Foundation::{HWND, LPARAM, POINT, RECT, WPARAM},
+	Graphics::Gdi::ClientToScreen,
+	UI::WindowsAndMessaging::{GA_ROOT, GetAncestor, GetCursorPos, SendMessageW},
+};
+use wx_utils::tasks::{Task, background_blocking, sleep, spawn_for, spawn_local};
 use wxdragon::{event::window_events::KeyboardEvent, prelude::*};
+
+use crate::app::AppState;
 
 /// While the user is typing a name to find an item, Space belongs to the name rather than toggling selection.
 /// The list view drops what was typed after about this long.
 const TYPE_TO_FIND: Duration = Duration::from_secs(1);
+
+/// A context menu event this soon after Shift+F10 or the Applications key came from that key.
+const MENU_KEY_WINDOW: Duration = Duration::from_millis(500);
+
+/// `LVM_GETITEMRECT`, and the part of the item it asks for: the label.
+const LVM_GETITEMRECT: u32 = 0x100E;
+const LVIR_LABEL: i32 = 2;
 
 pub struct ViewPane {
 	list: ListCtrl,
 	model: RefCell<View>,
 	options: ListOptions,
 	live_region: StaticText,
+	state: Rc<RefCell<AppState>>,
+	/// The focused item's details, announced once focus has rested on it; replacing or dropping it cancels it.
+	details: RefCell<Option<Task<()>>>,
 	/// Bumped by every navigation, so a listing that arrives after the view has moved on is dropped.
 	generation: Cell<u64>,
 	/// Watches the current location; replaced on every navigation.
@@ -36,11 +57,20 @@ pub struct ViewPane {
 	last_typed: Cell<Option<Instant>>,
 	/// Set while a Space typed to find an item is being handled, when it mustn't open the item.
 	space_for_find: Cell<bool>,
+	/// When Shift+F10 or the Applications key was last pressed, to tell a context menu asked for from the keyboard
+	/// (shown at the focused item) from a right click (shown at the mouse).
+	menu_key_at: Cell<Option<Instant>>,
 }
 
 impl ViewPane {
 	/// Makes the list and starts listing the view's location.
-	pub fn new(parent: Panel, view: View, options: ListOptions, live_region: StaticText) -> Rc<Self> {
+	pub fn new(
+		parent: Panel,
+		view: View,
+		options: ListOptions,
+		live_region: StaticText,
+		state: Rc<RefCell<AppState>>,
+	) -> Rc<Self> {
 		let list = ListCtrl::builder(&parent).with_style(ListCtrlStyle::Report | ListCtrlStyle::NoHeader).build();
 		list.insert_column(0, "", ListColumnFormat::Left, -1);
 		let pane = Rc::new(Self {
@@ -48,10 +78,13 @@ impl ViewPane {
 			model: RefCell::new(view),
 			options,
 			live_region,
+			state,
+			details: RefCell::new(None),
 			generation: Cell::new(0),
 			watcher: RefCell::new(None),
 			last_typed: Cell::new(None),
 			space_for_find: Cell::new(false),
+			menu_key_at: Cell::new(None),
 		});
 		pane.update_name();
 		let weak = Rc::downgrade(&pane);
@@ -60,6 +93,33 @@ impl ViewPane {
 				&& !pane.space_for_find.get()
 			{
 				pane.activate(index);
+			}
+		});
+		let weak = Rc::downgrade(&pane);
+		list.on_item_focused(move |_event| {
+			if let Some(pane) = weak.upgrade() {
+				pane.schedule_details();
+			}
+		});
+		let weak = Rc::downgrade(&pane);
+		list.bind_internal(EventType::SET_FOCUS, move |event| {
+			if let Some(pane) = weak.upgrade() {
+				pane.schedule_details();
+			}
+			event.skip(true);
+		});
+		let weak = Rc::downgrade(&pane);
+		list.bind_internal(EventType::KILL_FOCUS, move |event| {
+			if let Some(pane) = weak.upgrade() {
+				pane.cancel_details();
+			}
+			event.skip(true);
+		});
+		// Shift+F10, the Applications key and right clicks.
+		let weak = Rc::downgrade(&pane);
+		list.bind_internal(EventType::CONTEXT_MENU, move |_event| {
+			if let Some(pane) = weak.upgrade() {
+				pane.show_context_menu();
 			}
 		});
 		pane.restore();
@@ -87,8 +147,9 @@ impl ViewPane {
 		self.model.borrow().to_config()
 	}
 
-	/// Stops watching, so the watcher's thread ends.
+	/// Stops watching, so the watcher's thread ends, and drops any pending announcement.
 	pub fn close(&self) {
+		self.cancel_details();
 		if let Some(watcher) = self.watcher.borrow_mut().take() {
 			watcher.stop();
 		}
@@ -99,10 +160,18 @@ impl ViewPane {
 		let Some(code) = key.get_key_code() else { return false };
 		let (control, alt, shift) = (key.control_down(), key.alt_down(), key.shift_down());
 		let plain = !control && !alt && !shift;
+		// Any key restarts the wait before the focused item's details are announced.
+		self.schedule_details();
+		if code == WXK_WINDOWS_MENU || (code == WXK_F10 && shift && !control && !alt) {
+			// The list turns this key into a context menu event, handled there.
+			self.menu_key_at.set(Some(Instant::now()));
+			return false;
+		}
 		match code {
 			WXK_BACK if plain => self.go_back(),
 			WXK_LEFT | WXK_NUMPAD_LEFT if alt && !control && !shift => self.go_back(),
 			WXK_UP | WXK_NUMPAD_UP if alt && !control && !shift => self.go_home(),
+			WXK_RETURN | WXK_NUMPAD_ENTER if shift && !control && !alt => self.run_secondary_action(),
 			WXK_SPACE if plain && self.finding() => {
 				// The list gets this Space for the name being typed, but wxWidgets also reports a plain Space as
 				// activating the item, which would open it. Ignore that until this key has been handled.
@@ -146,10 +215,198 @@ impl ViewPane {
 
 	fn activate(self: &Rc<Self>, index: usize) {
 		let target = self.model.borrow().target(index);
-		// Opening files is the primary action, which comes in phase 2.
 		if let Some(location) = target {
 			self.navigate(Move::Open, location, None);
+		} else {
+			self.open_file(index);
 		}
+	}
+
+	/// The primary action: opens the file with its association, as a double click in Explorer does.
+	fn open_file(self: &Rc<Self>, index: usize) {
+		let Some(path) = self.model.borrow().path(index) else { return };
+		let owner = self.owner().0.addr();
+		let pane = Rc::clone(self);
+		spawn_for(&self.list, async move {
+			let opening = path.clone();
+			let opened =
+				background_blocking(move || shell::open(&opening, HWND(ptr::with_exposed_provenance_mut(owner)))).await;
+			if let Err(e) = opened {
+				tracing::info!(path = %path.display(), error = %e, "couldn't open a file");
+				// TRANSLATORS: Announced when a file can't be opened; {file} is its name, {error} the reason
+				let message = t("Couldn't open {file}: {error}")
+					.replace("{file}", &file_name(&path))
+					.replace("{error}", &error_text(&e));
+				pane.announce(&message);
+			}
+		});
+	}
+
+	/// The secondary action (Shift+Enter): the context-menu command chosen in settings for the focused file's extension.
+	#[expect(clippy::literal_string_with_formatting_args, reason = "named placeholders, which translators can move")]
+	fn run_secondary_action(&self) {
+		let Some(index) = self.focused_index() else { return };
+		let (path, is_dir) = {
+			let model = self.model.borrow();
+			(model.path(index), model.entry(index).is_some_and(|e| e.is_dir))
+		};
+		let Some(path) = path else { return };
+		if is_dir {
+			// TRANSLATORS: Announced when Shift+Enter is pressed on a folder or drive
+			self.announce(&t("Folders have no secondary action"));
+			return;
+		}
+		let Some(extension) = path.extension().map(|e| format!(".{}", e.to_string_lossy().to_lowercase())) else {
+			// TRANSLATORS: Announced when Shift+Enter is pressed on a file whose name has no extension
+			self.announce(&t("Files without an extension have no secondary action"));
+			return;
+		};
+		let action = self.state.borrow().config.secondary_actions.get(&extension).cloned();
+		let Some(action) = action else {
+			// TRANSLATORS: Announced when Shift+Enter is pressed on a file type with no secondary action set; {extension} is like ".txt"
+			self.announce(&t("No secondary action is set for {extension} files").replace("{extension}", &extension));
+			return;
+		};
+		let owner = self.owner();
+		let point = self.menu_point();
+		let ran = ContextMenu::for_items(&[path.as_path()]).and_then(|menu| match menu.find(&action) {
+			Some(id) => menu.invoke(id, owner, point).map(|()| true),
+			None => Ok(false),
+		});
+		match ran {
+			Ok(true) => {}
+			Ok(false) => {
+				// TRANSLATORS: Announced when a file's context menu lacks its secondary action; {action} is the menu command, such as "Edit with Notepad++", {file} the file's name
+				let message = t("{action} isn't available for {file}")
+					.replace("{action}", &action.label)
+					.replace("{file}", &file_name(&path));
+				self.announce(&message);
+			}
+			Err(e) => {
+				tracing::info!(path = %path.display(), error = %e, "couldn't run a secondary action");
+				// TRANSLATORS: Announced when a context-menu command fails; {action} is the command, such as "Edit with Notepad++", {error} the reason
+				let message = t("Couldn't run {action}: {error}")
+					.replace("{action}", &action.label)
+					.replace("{error}", &error_text(&e));
+				self.announce(&message);
+			}
+		}
+	}
+
+	/// Shows Explorer's context menu for the selected items, or for the folder itself when nothing is selected:
+	/// at the focused item when asked for from the keyboard, else at the mouse.
+	fn show_context_menu(&self) {
+		self.cancel_details();
+		let owner = self.owner();
+		let from_keyboard = self.menu_key_at.take().is_some_and(|at| at.elapsed() < MENU_KEY_WINDOW);
+		let point = if from_keyboard { self.menu_point() } else { cursor_point() };
+		let (selected, folder) = {
+			let model = self.model.borrow();
+			let selected: Vec<PathBuf> = self.selected_indexes().into_iter().filter_map(|i| model.path(i)).collect();
+			(selected, model.current().folder().map(Path::to_path_buf))
+		};
+		let menu = if selected.is_empty() {
+			let Some(folder) = folder else {
+				// TRANSLATORS: Announced when the context menu is asked for in the drive list with no drive selected
+				self.announce(&t("No drive selected"));
+				return;
+			};
+			ContextMenu::for_background(&folder, owner)
+		} else {
+			ContextMenu::for_items(&selected.iter().map(PathBuf::as_path).collect::<Vec<_>>())
+		};
+		if let Err(e) = menu.and_then(|menu| menu.show(owner, point)) {
+			tracing::info!(error = %e, "a context menu failed");
+			// TRANSLATORS: Announced when the context menu can't be shown, or its command fails; {error} is the reason
+			self.announce(&t("Context menu failed: {error}").replace("{error}", &error_text(&e)));
+		}
+	}
+
+	/// Announces the focused item's details once focus has rested on it for the configured time.
+	fn schedule_details(self: &Rc<Self>) {
+		let delay = Duration::from_millis(self.state.borrow().config.detail_delay_ms);
+		let weak = Rc::downgrade(self);
+		let task = spawn_local(async move {
+			sleep(delay).await;
+			if let Some(pane) = weak.upgrade() {
+				pane.announce_details().await;
+			}
+		});
+		// Dropping the earlier task cancels it; done after the borrow ends.
+		drop(self.details.replace(Some(task)));
+	}
+
+	fn cancel_details(&self) {
+		drop(self.details.take());
+	}
+
+	#[expect(clippy::future_not_send, reason = "runs on the UI thread, as the list it reads does")]
+	async fn announce_details(self: Rc<Self>) {
+		if !self.has_focus() {
+			return;
+		}
+		let Some(index) = self.focused_index() else { return };
+		let (path, name, drives) = {
+			let model = self.model.borrow();
+			let Some(path) = model.path(index) else { return };
+			(path, model.entry(index).map(|e| e.name.clone()), *model.current() == Location::Drives)
+		};
+		let read = {
+			let path = path.clone();
+			background_blocking(move || {
+				if drives { details::drive(&path).map(Details::Drive) } else { details::item(&path).map(Details::Item) }
+			})
+			.await
+		};
+		// Focus may have moved while reading, though the task is normally cancelled then.
+		if !self.has_focus() || self.focused_name() != name {
+			return;
+		}
+		match read {
+			Ok(details) => self.announce(&details.text()),
+			Err(e) => tracing::debug!(path = %path.display(), error = %e, "couldn't read an item's details"),
+		}
+	}
+
+	/// The top-level window, which owns menus and the dialogs shell commands open.
+	fn owner(&self) -> HWND {
+		// SAFETY: the list's handle is a valid window.
+		unsafe { GetAncestor(HWND(self.list.get_handle()), GA_ROOT) }
+	}
+
+	/// Where a menu opened from the keyboard goes: below the focused item's label, in screen coordinates.
+	fn menu_point(&self) -> POINT {
+		let list = HWND(self.list.get_handle());
+		let mut rect = RECT { left: LVIR_LABEL, ..Default::default() };
+		let mut point = POINT::default();
+		if let Some(index) = self.focused_index() {
+			// SAFETY: LVM_GETITEMRECT fills in `rect`, which lives through the call.
+			let found = unsafe {
+				SendMessageW(
+					list,
+					LVM_GETITEMRECT,
+					Some(WPARAM(index)),
+					Some(LPARAM((&raw mut rect).addr().cast_signed())),
+				)
+			};
+			if found.0 != 0 {
+				point = POINT { x: rect.left, y: rect.bottom };
+			}
+		}
+		// SAFETY: `list` is a valid window and `point` a valid POINT.
+		let _ = unsafe { ClientToScreen(list, &raw mut point) };
+		point
+	}
+
+	fn selected_indexes(&self) -> Vec<usize> {
+		let mut indexes = Vec::new();
+		let mut at: i64 = -1;
+		loop {
+			at = i64::from(self.list.get_next_item(at, ListNextItemFlag::All, ListItemState::Selected));
+			let Ok(index) = usize::try_from(at) else { break };
+			indexes.push(index);
+		}
+		indexes
 	}
 
 	fn go_back(self: &Rc<Self>) {
@@ -375,6 +632,64 @@ fn location_name(location: &Location) -> String {
 		Location::Drives => t("Drives"),
 		Location::Folder(path) => view::folder_name(path),
 	}
+}
+
+/// The mouse pointer's position, in screen coordinates.
+fn cursor_point() -> POINT {
+	let mut point = POINT::default();
+	// SAFETY: `point` is a valid POINT.
+	let _ = unsafe { GetCursorPos(&raw mut point) };
+	point
+}
+
+/// What the delayed announcement reads.
+enum Details {
+	Item(ItemDetails),
+	Drive(DriveSpace),
+}
+
+impl Details {
+	/// "Modified 15/12/2026 10:30, created 1/3/2025 09:12, 1.5 MB, online-only", or for a drive "120 GB free of 476 GB".
+	#[expect(clippy::literal_string_with_formatting_args, reason = "named placeholders, which translators can move")]
+	fn text(&self) -> String {
+		match self {
+			Self::Drive(space) => {
+				// TRANSLATORS: A drive's details; {free} and {total} are sizes, such as "120 GB free of 476 GB"
+				t("{free} free of {total}").replace("{free}", &space.free).replace("{total}", &space.total)
+			}
+			Self::Item(item) => {
+				let mut parts = Vec::new();
+				if let Some(time) = &item.modified {
+					// TRANSLATORS: Part of an item's details; {time} is its date and time
+					parts.push(t("Modified {time}").replace("{time}", time));
+				}
+				if let Some(time) = &item.created {
+					// TRANSLATORS: Part of an item's details, after the modified time; {time} is its date and time
+					parts.push(t("created {time}").replace("{time}", time));
+				}
+				if let Some(size) = &item.size {
+					parts.push(size.clone());
+				}
+				if let Some(cloud) = item.cloud {
+					parts.push(match cloud {
+						// TRANSLATORS: Cloud status of a file only in the cloud, downloaded when opened
+						CloudStatus::OnlineOnly => t("online-only"),
+						// TRANSLATORS: Cloud status of a downloaded cloud file, which may be freed up again
+						CloudStatus::Available => t("available on this device"),
+						// TRANSLATORS: Cloud status of a cloud file set to "Always keep on this device"
+						CloudStatus::AlwaysAvailable => t("always kept on this device"),
+					});
+				}
+				// TRANSLATORS: Separates the parts of an item's details: "Modified 15/12/2026 10:30, created ..."
+				parts.join(&t(", "))
+			}
+		}
+	}
+}
+
+/// The name an announcement calls a file or folder by.
+fn file_name(path: &Path) -> String {
+	view::folder_name(path)
 }
 
 /// A list index as the list control takes it.

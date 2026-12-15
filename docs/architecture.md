@@ -47,7 +47,7 @@ See `D:\github\paperback\crates\paperback\Cargo.toml` for versions and feature s
 - Each view (`view_pane.rs`): one-column `ListCtrl` (report mode, no header) so Win32 ListView multi-select keys work natively. Its accessible name is set on every navigation. Its model is `fi_core::view::View` (location, listing, history); a `Location` is a folder or the drive list.
 - Navigation lists the target folder first and only then commits it to the view, so a failure changes nothing. A generation counter drops listings that arrive after the view has moved on.
 - Keys: the frame's char hook handles Tab / Shift+Tab (next/previous view) and passes other keys to the focused view (Backspace, Alt+Left, Alt+Up, Space). `ListCtrl` has no window events of its own in wxDragon, so column sizing hangs off the panel's size event.
-- Detail announcement: a single one-shot timer restarted on every focus change/key press; on fire, read details for the focused item and send them to the polite live region.
+- Detail announcement: one UI-thread task per view (sleep, then read the details on a background thread), replaced on every focus change or key press and dropped when the list loses focus; it announces through the polite live region. Reading is `fi_core::details`, shell calls `fi_core::shell`.
 - "Last focused view": tracked in the frame on focus events; all File and Edit commands target it.
 - Long operations never run on the UI thread; results come back through wx events/tasks and are announced.
 

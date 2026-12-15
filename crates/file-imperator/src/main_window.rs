@@ -31,7 +31,7 @@ impl MainWindow {
 		let views: Vec<Rc<ViewPane>> = initial_views(&state.borrow())
 			.into_iter()
 			.map(|view| {
-				let pane = ViewPane::new(panel, view, options, live_region);
+				let pane = ViewPane::new(panel, view, options, live_region, Rc::clone(state));
 				sizer.add(&pane.list(), 1, SizerFlag::Expand | SizerFlag::All, 4);
 				pane
 			})

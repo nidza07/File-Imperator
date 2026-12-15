@@ -1,11 +1,11 @@
 # File Imperator: requirements
 
-The full feature spec, derived from [prompt.md](../prompt.md). The plan's checkboxes track progress against this.
+The full feature spec. The plan's checkboxes track progress against this.
 
 ## Accessibility rules (apply to everything)
 - Native wxDragon controls only; every control has an accessible name.
 - Messages that a native control can't convey go through a **polite** live region (live-region crate), so speech is never interrupted.
-- Lists whose items change in place (refresh, rename) use quiet-list so unchanged items aren't re-announced.
+- Lists whose items change in place (refresh, rename) update only the rows that changed, so unchanged items aren't re-announced.
 - Every string is translatable (patois, gettext `.po` files with plural forms).
 
 ## Main window
