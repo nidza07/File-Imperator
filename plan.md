@@ -11,7 +11,7 @@ Read this file first in every session. Keep it short: update the status checkbox
 
 ## Status
 
-Phases 0, 1 and 2 done and checked with a screen reader. Phase 3 is built and waiting for its NVDA check (see below); phase 4 is next.
+Phases 0 to 3 done and checked with a screen reader; phase 4 is next.
 
 ## Building
 - Needs LLVM (libclang, for wxdragon-sys bindgen): `winget install LLVM.LLVM`; `.cargo/config.toml` sets `LIBCLANG_PATH`. The first build compiles wxWidgets (slow).
@@ -62,6 +62,7 @@ Each phase ends with a build that runs, and is checked by hand with NVDA (and id
 - [ ] Delete to Recycle Bin, Delete permanently (Shift+Delete, confirmed if confirmations are on)
 - [ ] Paste conflict handling; confirm replacing a group of items if confirmations are on
 - [ ] Rename dialog (F2): Ctrl+Tab / Ctrl+Shift+Tab between selected files, text fully selected, OK applies all, Cancel discards all
+- [ ] After New file (Ctrl+N) makes an item (Folder included), open the rename dialog for it right away, as Explorer starts renaming (in-place editing only if the dialog falls short)
 - [ ] Undo / Redo stack (Ctrl+Z / Ctrl+Y) for rename, move, copy, new file/folder, recycle
 
 ### Phase 5: Settings dialog
@@ -96,11 +97,11 @@ Each phase ends with a build that runs, and is checked by hand with NVDA (and id
 - Menu commands act on the view that last had focus. New view (Ctrl+T) is added after the others, opens that view's folder and starts at the drive list; it's named with the smallest free number ("view 2" after "view 1" and "view 3"). The last view can't be closed. Closing one focuses the view that took its place.
 - Go (Ctrl+L) is prefilled with the view's folder, selected. It takes full or relative paths, `%VARIABLES%`, `shell:` names and This PC's parsing name; a file opens its folder with the file focused; names are shown as spelled on disk. Failures are announced.
 - Text prompts (Go, Rename view, New folder) are our own small dialog (label, edit box with its text selected, OK/Cancel), since wx's `TextEntryDialog` doesn't select its text.
-- New folder suggests "New folder", numbered like Explorer when taken; names Windows rejects (characters, CON and the like) get an error dialog and the prompt again. New file shows Explorer's New submenu (`CLSID_NewMenu`) at the focused item. The item made is focused and selected. Neither is undoable until the undo stack (phase 4).
+- New folder suggests "New folder", numbered like Explorer when taken; names Windows rejects (characters, CON and the like) get an error dialog and the prompt again. New file shows Explorer's New submenu (`CLSID_NewMenu`) at the focused item. The item made is focused and selected. The New menu's items (Folder too) are made by the shell with its default name, then renamed in phase 4, as in Explorer. Neither is undoable until the undo stack (phase 4).
 - The command prompt opens with `cmd /k pushd "<folder>"`, so network folders and elevated prompts start in the right place. Shift or Ctrl held when the menu item is chosen means administrator. Commands that need a folder announce they aren't available in the drive list.
 
 ## To check with NVDA
-- Phase 3: each File command; that Shift+Enter, Ctrl+Enter and Ctrl+Shift+Enter on "Open command prompt here" really activate it (Windows menus should), and Shift+click; that the New menu's items are read; focus after New view and Close view; the list's name after Rename view.
+- Nothing pending.
 
 ## Open questions
 - None right now.
