@@ -11,7 +11,7 @@ Read this file first in every session. Keep it short: update the status checkbox
 
 ## Status
 
-Phases 0, 1 and 2 done and checked with a screen reader. Phase 3 is next.
+Phases 0, 1 and 2 done and checked with a screen reader. Phase 3 is built and waiting for its NVDA check (see below); phase 4 is next.
 
 ## Building
 - Needs LLVM (libclang, for wxdragon-sys bindgen): `winget install LLVM.LLVM`; `.cargo/config.toml` sets `LIBCLANG_PATH`. The first build compiles wxWidgets (slow).
@@ -49,11 +49,11 @@ Each phase ends with a build that runs, and is checked by hand with NVDA (and id
 - [x] Secondary action (Shift+Enter): run the configured context-menu verb for the extension (set in `config.toml` until the Settings dialog in phase 5)
 
 ### Phase 3: File menu
-- [ ] Go (Ctrl+L), New view (Ctrl+T), Rename view (Ctrl+R), Close view (Ctrl+W, closes the focused view)
-- [ ] Track "last focused view" for all menu commands
-- [ ] Open command prompt here; elevated with Ctrl+Shift+Enter, Shift+Enter, Ctrl+Enter, Shift+click
-- [ ] New file (Ctrl+N): shell "New" submenu for the folder
-- [ ] New folder (Ctrl+Shift+N), Settings (Ctrl+,), Quit (Alt+F4)
+- [x] Go (Ctrl+L), New view (Ctrl+T), Rename view (Ctrl+R), Close view (Ctrl+W, closes the focused view)
+- [x] Track "last focused view" for all menu commands
+- [x] Open command prompt here; elevated with Ctrl+Shift+Enter, Shift+Enter, Ctrl+Enter, Shift+click
+- [x] New file (Ctrl+N): shell "New" submenu for the folder
+- [x] New folder (Ctrl+Shift+N), Settings (Ctrl+,, a placeholder announcement until phase 5), Quit (Alt+F4)
 
 ### Phase 4: Edit menu and file operations
 - [ ] Copy / Cut / Paste via the shell clipboard (CF_HDROP + Preferred DropEffect), interoperable with Explorer
@@ -93,9 +93,14 @@ Each phase ends with a build that runs, and is checked by hand with NVDA (and id
 - Enter and Shift+Enter act on the focused item only; the context menu acts on the selection, or on the folder's background (New, Paste...) when nothing is selected. Opening runs on a background thread (STA, `SEE_MASK_NOASYNC`) so a slow association never blocks the UI; a cancelled "Open with" dialog isn't reported.
 - The context menu is owned by the main frame, subclassed while it shows so `IContextMenu2/3` get the submenu messages. A context-menu event within 0.5 s of Shift+F10 / Applications opens at the focused item, otherwise at the mouse (wxDragon doesn't expose the event's position).
 - Secondary actions are found in the file's context menu by verb, or by menu text (access keys and case ignored) when the command has no verb. Folders and files without an extension have none.
+- Menu commands act on the view that last had focus. New view (Ctrl+T) is added after the others, opens that view's folder and starts at the drive list; it's named with the smallest free number ("view 2" after "view 1" and "view 3"). The last view can't be closed. Closing one focuses the view that took its place.
+- Go (Ctrl+L) is prefilled with the view's folder, selected. It takes full or relative paths, `%VARIABLES%`, `shell:` names and This PC's parsing name; a file opens its folder with the file focused; names are shown as spelled on disk. Failures are announced.
+- Text prompts (Go, Rename view, New folder) are our own small dialog (label, edit box with its text selected, OK/Cancel), since wx's `TextEntryDialog` doesn't select its text.
+- New folder suggests "New folder", numbered like Explorer when taken; names Windows rejects (characters, CON and the like) get an error dialog and the prompt again. New file shows Explorer's New submenu (`CLSID_NewMenu`) at the focused item. The item made is focused and selected. Neither is undoable until the undo stack (phase 4).
+- The command prompt opens with `cmd /k pushd "<folder>"`, so network folders and elevated prompts start in the right place. Shift or Ctrl held when the menu item is chosen means administrator. Commands that need a folder announce they aren't available in the drive list.
 
 ## To check with NVDA
-- Nothing pending.
+- Phase 3: each File command; that Shift+Enter, Ctrl+Enter and Ctrl+Shift+Enter on "Open command prompt here" really activate it (Windows menus should), and Shift+click; that the New menu's items are read; focus after New view and Close view; the list's name after Rename view.
 
 ## Open questions
 - None right now.

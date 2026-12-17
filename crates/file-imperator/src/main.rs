@@ -4,6 +4,7 @@ patois::embed_domain!();
 patois::embed_wx_translations!();
 
 mod app;
+mod dialogs;
 mod main_window;
 mod menu;
 mod translations;

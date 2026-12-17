@@ -36,9 +36,10 @@ See `D:\github\paperback\crates\paperback\Cargo.toml` for versions and feature s
 | Primary action | `ShellExecuteExW` with the default verb |
 | Context menu | `SHParseDisplayName` + `IShellFolder::GetUIObjectOf` → `IContextMenu`(2/3), `QueryContextMenu`, `TrackPopupMenuEx`, `InvokeCommand`; forward `WM_INITMENUPOPUP`/`WM_DRAWITEM`/`WM_MENUCHAR` for submenus such as Send to |
 | Secondary action | same `IContextMenu`; store the canonical verb from `GetCommandString(GCS_VERBW)`, falling back to the menu item text when an item has no verb |
-| New file menu | folder background `IContextMenu` (`CreateViewObject`) "New" submenu, or `CLSID_NewMenu` |
+| New file menu | `CLSID_NewMenu` (`IShellExtInit` with the folder's ID list), showing only its one submenu; its commands have verbs (`NewFolder`, `NewLink`, `.docx`...) |
+| Go | `fi_core::address`: `ExpandEnvironmentStringsW`, `SHCreateItemFromParsingName` + `SIGDN_FILESYSPATH` for `shell:` names, `FindFirstFileExW` per component for the on-disk spelling |
 | Starting folder picker | `IFileOpenDialog` with `FOS_PICKFOLDERS` (or wxDragon's `DirDialog`, which wraps it) |
-| Command prompt | `ShellExecuteExW` with `cmd.exe` and working dir; verb `runas` for administrator |
+| Command prompt | `ShellExecuteExW` with `cmd.exe /k pushd "<folder>"`; verb `runas` for administrator; Shift/Ctrl read with `GetKeyState` when the menu command arrives |
 | Clipboard | `CF_HDROP` + `CFSTR_PREFERREDDROPEFFECT` (copy vs. move), so Explorer interop works both ways |
 | Copy, move, delete, rename | `IFileOperation` (`FOFX_RECYCLEONDELETE` for Recycle Bin, plain delete for permanent), on a worker thread |
 | Undo | own stack of reversible records (rename, move, copy → delete copy, new item → delete, recycle → restore from Recycle Bin) |
@@ -48,7 +49,7 @@ See `D:\github\paperback\crates\paperback\Cargo.toml` for versions and feature s
 - Navigation lists the target folder first and only then commits it to the view, so a failure changes nothing. A generation counter drops listings that arrive after the view has moved on.
 - Keys: the frame's char hook handles Tab / Shift+Tab (next/previous view) and passes other keys to the focused view (Backspace, Alt+Left, Alt+Up, Space). `ListCtrl` has no window events of its own in wxDragon, so column sizing hangs off the panel's size event.
 - Detail announcement: one UI-thread task per view (sleep, then read the details on a background thread), replaced on every focus change or key press and dropped when the list loses focus; it announces through the polite live region. Reading is `fi_core::details`, shell calls `fi_core::shell`.
-- "Last focused view": tracked in the frame on focus events; all File and Edit commands target it.
+- "Last focused view": tracked in the frame (`main_window::Shared`) on each list's focus event; all File and Edit commands target it. Views are added and closed at runtime; closing one destroys its list, which cancels its tasks (`spawn_for`).
 - Long operations never run on the UI thread; results come back through wx events/tasks and are announced.
 
 ## Config (`%APPDATA%\File Imperator\config.toml`)

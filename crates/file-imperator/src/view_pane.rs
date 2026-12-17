@@ -2,6 +2,7 @@
 
 use std::{
 	cell::{Cell, RefCell},
+	collections::HashSet,
 	io,
 	path::{Path, PathBuf},
 	ptr,
@@ -28,7 +29,7 @@ use windows::Win32::{
 use wx_utils::tasks::{Task, background_blocking, sleep, spawn_for, spawn_local};
 use wxdragon::{event::window_events::KeyboardEvent, prelude::*};
 
-use crate::app::AppState;
+use crate::{app::AppState, main_window::not_in_drive_list};
 
 /// While the user is typing a name to find an item, Space belongs to the name rather than toggling selection.
 /// The list view drops what was typed after about this long.
@@ -147,6 +148,49 @@ impl ViewPane {
 		self.model.borrow().to_config()
 	}
 
+	pub fn name(&self) -> String {
+		self.model.borrow().name.clone()
+	}
+
+	pub fn rename(&self, name: String) {
+		self.model.borrow_mut().name = name;
+		self.update_name();
+	}
+
+	/// Where the view is.
+	pub fn current(&self) -> Location {
+		self.model.borrow().current().clone()
+	}
+
+	/// The folder the view shows; `None` in the drive list.
+	pub fn folder(&self) -> Option<PathBuf> {
+		self.model.borrow().current().folder().map(Path::to_path_buf)
+	}
+
+	/// Whether the folder holds an item named `name`, ignoring case as Windows does.
+	pub fn has_item(&self, name: &str) -> bool {
+		let name = name.to_lowercase();
+		self.model.borrow().entries().iter().any(|e| e.name.to_lowercase() == name)
+	}
+
+	/// Opens `location`, focusing the item named `focus`; when the view is already there, just focuses the item.
+	pub fn go_to(self: &Rc<Self>, location: Location, focus: Option<String>) {
+		if *self.model.borrow().current() != location {
+			self.navigate(Move::Open, location, focus);
+			return;
+		}
+		let index = focus.and_then(|name| self.model.borrow().index_of(&name));
+		if let Some(index) = index {
+			self.select_only(index);
+		}
+	}
+
+	/// Closes the view and removes its list from the window.
+	pub fn destroy(&self) {
+		self.close();
+		self.list.destroy();
+	}
+
 	/// Stops watching, so the watcher's thread ends, and drops any pending announcement.
 	pub fn close(&self) {
 		self.cancel_details();
@@ -209,7 +253,7 @@ impl ViewPane {
 		self.list.set_accessibility_label(&name);
 	}
 
-	fn announce(&self, message: &str) {
+	pub fn announce(&self, message: &str) {
 		live_region::announce_with_priority(self.live_region, message, live_region::Priority::Low);
 	}
 
@@ -320,6 +364,79 @@ impl ViewPane {
 			// TRANSLATORS: Announced when the context menu can't be shown, or its command fails; {error} is the reason
 			self.announce(&t("Context menu failed: {error}").replace("{error}", &error_text(&e)));
 		}
+	}
+
+	/// New file (Ctrl+N): Explorer's New menu for the folder, at the focused item. The item made gets focus.
+	pub fn show_new_menu(self: &Rc<Self>) {
+		self.cancel_details();
+		let Some(folder) = self.folder() else {
+			self.announce(&not_in_drive_list());
+			return;
+		};
+		let before: HashSet<String> = self.model.borrow().entries().iter().map(|e| e.name.clone()).collect();
+		match ContextMenu::for_new(&folder).and_then(|menu| menu.show(self.owner(), self.menu_point())) {
+			Ok(true) => {
+				// Most items are made by the time the command returns; others (a shortcut, from its wizard) arrive
+				// later and are only listed.
+				self.reload_then_focus_where(move |model| {
+					model.entries().iter().position(|e| !before.contains(&e.name))
+				});
+			}
+			Ok(false) => {}
+			Err(e) => {
+				tracing::info!(folder = %folder.display(), error = %e, "the New menu failed");
+				// TRANSLATORS: Announced when the New menu can't be shown, or its command fails; {error} is the reason
+				self.announce(&t("New menu failed: {error}").replace("{error}", &error_text(&e)));
+			}
+		}
+	}
+
+	/// Opens a command prompt in the view's folder, as administrator when `elevated`.
+	pub fn open_command_prompt(self: &Rc<Self>, elevated: bool) {
+		let Some(folder) = self.folder() else {
+			self.announce(&not_in_drive_list());
+			return;
+		};
+		let owner = self.owner().0.addr();
+		let pane = Rc::clone(self);
+		spawn_for(&self.list, async move {
+			let opened = background_blocking(move || {
+				shell::open_command_prompt(&folder, elevated, HWND(ptr::with_exposed_provenance_mut(owner)))
+			})
+			.await;
+			if let Err(e) = opened {
+				tracing::info!(elevated, error = %e, "couldn't open a command prompt");
+				// TRANSLATORS: Announced when the command prompt can't be opened; {error} is the reason
+				pane.announce(&t("Couldn't open the command prompt: {error}").replace("{error}", &error_text(&e)));
+			}
+		});
+	}
+
+	/// Lists the folder again now, rather than waiting for the watcher, then focuses and selects the item named
+	/// `name`: one just made.
+	pub fn reload_then_focus(self: &Rc<Self>, name: String) {
+		self.reload_then_focus_where(move |model| model.index_of(&name));
+	}
+
+	fn reload_then_focus_where(self: &Rc<Self>, pick: impl FnOnce(&View) -> Option<usize> + 'static) {
+		let generation = self.generation.get();
+		let location = self.model.borrow().current().clone();
+		let pane = Rc::clone(self);
+		let options = self.options;
+		spawn_for(&self.list, async move {
+			let listed = background_blocking(move || listing::list(&location, options)).await;
+			if pane.generation.get() != generation {
+				return;
+			}
+			// A folder that can't be listed is the watcher's to deal with.
+			if let Ok(entries) = listed {
+				pane.refresh(entries);
+			}
+			let index = pick(&pane.model.borrow());
+			if let Some(index) = index {
+				pane.select_only(index);
+			}
+		});
 	}
 
 	/// Announces the focused item's details once focus has rested on it for the configured time.
@@ -530,6 +647,14 @@ impl ViewPane {
 		self.focused_index().and_then(|i| self.model.borrow().entry(i).map(|e| e.name.clone()))
 	}
 
+	/// Focuses and selects the item at `index`, and nothing else.
+	fn select_only(&self, index: usize) {
+		for selected in self.selected_indexes() {
+			self.list.set_item_state(item(selected), ListItemState::None, ListItemState::Selected);
+		}
+		self.focus_item(index, true);
+	}
+
 	fn toggle_selection(&self) {
 		let Some(index) = self.focused_index() else { return };
 		let index = item(index);
@@ -698,7 +823,7 @@ fn item(index: usize) -> i64 {
 }
 
 /// An I/O error's message without Rust's " (os error 5)" suffix, which means nothing to the user.
-fn error_text(error: &io::Error) -> String {
+pub fn error_text(error: &io::Error) -> String {
 	let text = error.to_string();
 	match text.rfind(" (os error ") {
 		Some(at) => text[..at].to_string(),

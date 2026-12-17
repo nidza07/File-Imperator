@@ -135,6 +135,12 @@ impl View {
 	}
 }
 
+/// The smallest number from 1 up whose name, made by `name_for`, isn't in `taken`: a new view after "view 1" and
+/// "view 3" is "view 2".
+pub fn free_number(taken: &[String], name_for: impl Fn(usize) -> String) -> usize {
+	(1..usize::MAX).find(|&n| !taken.contains(&name_for(n))).expect("some number is free")
+}
+
 /// The last component of `path`, or the whole path for a drive or share root.
 pub fn folder_name(path: &Path) -> String {
 	path.file_name().map_or_else(|| path.display().to_string(), |name| name.to_string_lossy().into_owned())
@@ -150,6 +156,14 @@ mod tests {
 
 	fn listing(names: &[&str]) -> Vec<Entry> {
 		names.iter().map(|n| Entry::new(*n, true)).collect()
+	}
+
+	#[test]
+	fn free_numbers() {
+		let name = |n| format!("view {n}");
+		assert_eq!(free_number(&[], name), 1);
+		assert_eq!(free_number(&["view 1".into(), "view 3".into()], name), 2);
+		assert_eq!(free_number(&["view 1".into(), "Projects".into()], name), 2);
 	}
 
 	#[test]
