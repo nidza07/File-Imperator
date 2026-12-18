@@ -61,15 +61,28 @@ The full feature spec. The plan's checkboxes track progress against this.
 | Undo | Ctrl+Z | Undoes the last operation. |
 | Redo | Ctrl+Y | Redoes the last undone operation. |
 | Paste | Ctrl+V | Pastes files/folders from the clipboard into the current view. |
-| Rename | F2 | Rename dialog (below). |
+| Rename | F2 | Renames the focused item in place (below). |
 | Delete | Delete | Sends the selection to the Recycle Bin. |
 | Delete permanently | Shift+Delete | Permanently deletes the selection. |
 
-### Rename dialog
-- Opens on the focused file; with a multi-selection, cycles through the selected files.
-- Ctrl+Tab: next file; Ctrl+Shift+Tab: previous file.
-- Each name starts fully selected so typing replaces it.
-- OK applies all changes made in the dialog. Cancel discards all of them, however many files were visited.
+### Rename
+- No dialog: the focused item's name is edited in place, in the list item itself.
+- The whole name starts selected, except a file's extension, so typing replaces the name and keeps the extension. A folder's name, and a file name whose only dot comes first (".gitignore"), are selected whole.
+- Enter renames the item and keeps focus on it, in its new sorted place. Escape leaves the name as it was.
+- A name Windows doesn't allow, or a rename that fails (the name is taken, access denied), gets an error message, then editing starts again with the name as typed.
+- After New file (Ctrl+N) makes an item, its name opens for editing right away, as in Explorer.
+- Drives in the drive list can't be renamed.
+
+### Copy, cut and paste
+- The clipboard is shared with Explorer: items copied or cut in either are pasted in the other.
+- Paste goes into the view's current folder. Copying into the folder the items are in keeps both (new names, as Explorer gives); moving there does nothing.
+- Items whose names are taken: when confirmations are on, one question for all of them, naming them: Replace (folders are merged; the default), Keep both, Skip, Decide separately for each item (when several names are taken: then the same question is asked about each item in turn, "(2 of 5)"), or Cancel (at any point, pasting nothing). When confirmations are off, they're replaced.
+- Long operations show a progress window with Cancel; short ones don't, so focus stays put. When done, the pasted items are selected and what was done is announced; items that failed are listed in an error message.
+
+### Undo and redo
+- Undo reverses the last rename, copy, move, delete to the Recycle Bin, or new file or folder; Redo does it again. One history for all views.
+- Copies undone go to the Recycle Bin; items deleted to the Recycle Bin are restored from it. Permanent deletes can't be undone.
+- Undo and Redo announce what they did.
 
 ## Settings dialog
 Tabbed. OK (default button) writes the config file; Cancel discards changes.

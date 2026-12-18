@@ -1,8 +1,14 @@
-//! Names for new files and folders: what Windows allows, and a free name to suggest.
+//! Names of files and folders: what Windows allows, a free name to suggest, and renaming.
 
 use std::{
 	fs, io,
+	os::windows::ffi::OsStrExt,
 	path::{Path, PathBuf},
+};
+
+use windows::{
+	Win32::Storage::FileSystem::{MOVE_FILE_FLAGS, MoveFileExW},
+	core::PCWSTR,
 };
 
 /// Why a name can't be used.
@@ -57,6 +63,35 @@ pub fn create_folder(parent: &Path, name: &str) -> io::Result<PathBuf> {
 	Ok(path)
 }
 
+/// Renames the item at `path` to `name` (already [`clean`]ed), in the same folder, returning its new path.
+/// Never replaces an item that already has that name; a change of case alone is allowed.
+pub fn rename(path: &Path, name: &str) -> io::Result<PathBuf> {
+	let parent = path.parent().ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
+	let target = parent.join(name);
+	move_item(path, &target)?;
+	Ok(target)
+}
+
+/// Moves the item at `from` to the path `to` on the same drive, never replacing an item already there.
+pub fn move_item(from: &Path, to: &Path) -> io::Result<()> {
+	let wide = |p: &Path| p.as_os_str().encode_wide().chain([0]).collect::<Vec<u16>>();
+	let (from, to) = (wide(from), wide(to));
+	// SAFETY: both are NUL-terminated UTF-16 strings that outlive the call. No MOVEFILE_REPLACE_EXISTING, unlike
+	// `fs::rename`, so an existing item is never overwritten.
+	unsafe { MoveFileExW(PCWSTR(from.as_ptr()), PCWSTR(to.as_ptr()), MOVE_FILE_FLAGS(0)) }.map_err(io::Error::from)
+}
+
+/// How much of `name` starts selected when it's renamed, in UTF-16 units as an edit box counts: a file's name
+/// without its extension, as Explorer does; all of a folder's name, or of a file whose only dot comes first
+/// (".gitignore").
+pub fn stem_len(name: &str, is_dir: bool) -> usize {
+	let stem = match name.rfind('.') {
+		Some(dot) if !is_dir && dot > 0 => &name[..dot],
+		_ => name,
+	};
+	stem.encode_utf16().count()
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;
@@ -95,5 +130,29 @@ mod tests {
 		let made = create_folder(dir.path(), "Docs").unwrap();
 		assert!(made.is_dir());
 		assert_eq!(create_folder(dir.path(), "Docs").unwrap_err().kind(), io::ErrorKind::AlreadyExists);
+	}
+
+	#[test]
+	fn items_are_renamed_without_replacing() {
+		let dir = tempfile::tempdir().unwrap();
+		let (a, b) = (dir.path().join("a.txt"), dir.path().join("b.txt"));
+		fs::write(&a, "a").unwrap();
+		fs::write(&b, "b").unwrap();
+		assert_eq!(rename(&a, "b.txt").unwrap_err().kind(), io::ErrorKind::AlreadyExists);
+		assert_eq!(fs::read_to_string(&b).unwrap(), "b");
+		assert_eq!(rename(&a, "c.txt").unwrap(), dir.path().join("c.txt"));
+		assert!(!a.exists());
+		rename(&dir.path().join("c.txt"), "C.txt").unwrap();
+		let names: Vec<_> = fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
+		assert!(names.contains(&"C.txt".into()));
+	}
+
+	#[test]
+	fn stems_leave_out_extensions() {
+		assert_eq!(stem_len("report.final.docx", false), "report.final".len());
+		assert_eq!(stem_len("notes", false), 5);
+		assert_eq!(stem_len(".gitignore", false), 10);
+		assert_eq!(stem_len("v1.2", true), 4);
+		assert_eq!(stem_len("\u{1F600}.txt", false), 2);
 	}
 }

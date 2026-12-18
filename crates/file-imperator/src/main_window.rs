@@ -7,10 +7,12 @@ use std::{
 
 use fi_core::{
 	address::{self, AddressError},
+	clipboard::Effect,
 	listing::ListOptions,
 	location::Location,
 	names::{self, NameError},
 	paths,
+	undo::{self, Direction},
 	view::{self, View},
 };
 use patois::t;
@@ -21,6 +23,7 @@ use wxdragon::{event::window_events::KeyboardEvent, prelude::*};
 use crate::{
 	app::AppState,
 	dialogs, menu,
+	operations::Commands,
 	view_pane::{ViewPane, error_text},
 };
 
@@ -40,6 +43,7 @@ struct Shared {
 	views: RefCell<Vec<Rc<ViewPane>>>,
 	/// The view that last had focus, which the menu commands act on.
 	last_focused: RefCell<Weak<ViewPane>>,
+	commands: Commands,
 }
 
 impl MainWindow {
@@ -66,6 +70,7 @@ impl MainWindow {
 			state: Rc::clone(state),
 			views: RefCell::new(Vec::new()),
 			last_focused: RefCell::new(Weak::new()),
+			commands: Commands { frame, state: Rc::clone(state) },
 		});
 		for view in initial_views(&state.borrow()) {
 			shared.add_view(view);
@@ -144,6 +149,12 @@ impl Shared {
 			}
 			event.skip(true);
 		});
+		let frame = self.frame;
+		pane.on_renaming(move |renaming| {
+			if let Some(menu_bar) = frame.get_menu_bar() {
+				menu::set_editing(&menu_bar, renaming);
+			}
+		});
 		self.views.borrow_mut().push(Rc::clone(&pane));
 		pane
 	}
@@ -183,6 +194,10 @@ impl Shared {
 			_ => {}
 		}
 		let Some(pane) = self.target() else { return };
+		// Chosen from the menu while a name is edited in place: the edit comes first.
+		if pane.is_renaming() {
+			return;
+		}
 		match id {
 			menu::ID_GO => self.go(&pane),
 			menu::ID_RENAME_VIEW => self.rename_view(&pane),
@@ -190,6 +205,15 @@ impl Shared {
 			menu::ID_NEW_FILE => pane.show_new_menu(),
 			menu::ID_NEW_FOLDER => self.new_folder(&pane),
 			menu::ID_COMMAND_PROMPT => pane.open_command_prompt(modifier_down()),
+			menu::ID_RENAME => pane.rename_focused(),
+			menu::ID_UNDO => self.commands.undo(&pane, Direction::Undo),
+			menu::ID_REDO => self.commands.undo(&pane, Direction::Redo),
+			menu::ID_CUT => self.commands.to_clipboard(&pane, Effect::Cut),
+			menu::ID_COPY => self.commands.to_clipboard(&pane, Effect::Copy),
+			menu::ID_PASTE => self.commands.paste(&pane),
+			menu::ID_COPY_PATH => self.commands.copy_path(&pane),
+			menu::ID_DELETE => self.commands.delete(&pane, false),
+			menu::ID_DELETE_PERMANENTLY => self.commands.delete(&pane, true),
 			_ => {}
 		}
 	}
@@ -197,6 +221,10 @@ impl Shared {
 	/// Keys for the views: Tab and Shift+Tab move between them, and the focused one gets the rest.
 	fn on_key(&self, key: &KeyboardEvent) -> bool {
 		let views = self.views.borrow().clone();
+		// Tab would end an edit in place by moving focus away, renaming the item unasked.
+		if key.get_key_code() == Some(WXK_TAB) && views.iter().any(|v| v.is_renaming()) {
+			return true;
+		}
 		let Some(focused) = views.iter().position(|v| v.has_focus()) else { return false };
 		if key.get_key_code() == Some(WXK_TAB) && !key.control_down() && !key.alt_down() {
 			let count = views.len();
@@ -308,11 +336,14 @@ impl Shared {
 				}
 			}
 		};
-		let pane = Rc::clone(pane);
+		let (pane, state) = (Rc::clone(pane), Rc::clone(&self.state));
 		spawn_for(&pane.list(), async move {
 			let making = name.clone();
 			match background_blocking(move || names::create_folder(&folder, &making)).await {
-				Ok(_) => pane.reload_then_focus(name),
+				Ok(path) => {
+					state.borrow_mut().history.record(Direction::Do, undo::undo_new(path));
+					pane.reload_then_focus(name);
+				}
 				Err(e) => {
 					tracing::info!(name, error = %e, "couldn't make a folder");
 					// TRANSLATORS: Announced when a folder can't be made; {folder} is its name, {error} the reason
@@ -340,7 +371,7 @@ pub fn not_in_drive_list() -> String {
 }
 
 #[expect(clippy::literal_string_with_formatting_args, reason = "named placeholders, which translators can move")]
-fn name_error_text(error: &NameError) -> String {
+pub fn name_error_text(error: &NameError) -> String {
 	match error {
 		// TRANSLATORS: Error when a new name is empty or only dots and spaces
 		NameError::Empty => t("Type a name."),

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: file-imperator 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-17 15:50+0100\n"
+"POT-Creation-Date: 2026-12-18 04:13+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -22,6 +22,30 @@ msgstr ""
 #. TRANSLATORS: OK button in the Set Shortcut dialog that accepts the captured key combination.
 #. TRANSLATORS: OK button that saves the customized shortcuts in the Keyboard Shortcuts dialog.
 msgid "OK"
+msgstr ""
+
+#. TRANSLATORS: Title of the question asked when pasted items have the same names as items already there
+msgid "Items already there"
+msgstr ""
+
+#. TRANSLATORS: Button that replaces the items already there with the pasted ones (folders are merged)
+msgid "&Replace"
+msgstr ""
+
+#. TRANSLATORS: Button that pastes the items under new names, keeping the ones already there
+msgid "&Keep both"
+msgstr ""
+
+#. TRANSLATORS: Button that leaves out the items whose names are taken, pasting the rest
+msgid "&Skip"
+msgstr ""
+
+#. TRANSLATORS: Button that asks again about each pasted item whose name is taken, one at a time
+msgid "&Decide separately for each item"
+msgstr ""
+
+#. TRANSLATORS: Label for the cancellation button
+msgid "Cancel"
 msgstr ""
 
 #. TRANSLATORS: Main window title
@@ -141,6 +165,226 @@ msgstr ""
 msgid "&Edit"
 msgstr ""
 
+#. TRANSLATORS: Edit menu item that undoes the last file operation (rename, copy, move, delete...)
+msgid "&Undo"
+msgstr ""
+
+#. TRANSLATORS: Edit menu item that redoes the last undone file operation
+msgid "&Redo"
+msgstr ""
+
+#. TRANSLATORS: Edit menu item that cuts the selected items to the clipboard, to move them when pasted
+msgid "Cu&t"
+msgstr ""
+
+#. TRANSLATORS: Edit menu item that copies the selected items to the clipboard
+msgid "&Copy"
+msgstr ""
+
+#. TRANSLATORS: Edit menu item that pastes items from the clipboard into the current folder
+msgid "&Paste"
+msgstr ""
+
+#. TRANSLATORS: Edit menu item that copies the full paths of the selected items as text
+msgid "Copy p&ath"
+msgstr ""
+
+#. TRANSLATORS: Edit menu item that edits the focused item's name in place
+msgid "Rena&me"
+msgstr ""
+
+#. TRANSLATORS: Edit menu item that sends the selected items to the Recycle Bin
+msgid "&Delete"
+msgstr ""
+
+#. TRANSLATORS: Edit menu item that deletes the selected items for good, without the Recycle Bin
+msgid "Delete &permanently..."
+msgstr ""
+
+#. TRANSLATORS: Announced when items can't be put on the clipboard; {error} is the reason
+msgid "Couldn't use the clipboard: {error}"
+msgstr ""
+
+#. TRANSLATORS: Announced after Copy; {count} is how many items
+msgid "{count} item copied"
+msgid_plural "{count} items copied"
+msgstr[0] ""
+msgstr[1] ""
+
+#. TRANSLATORS: Announced after Cut; {count} is how many items. They move when pasted.
+msgid "{count} item cut"
+msgid_plural "{count} items cut"
+msgstr[0] ""
+msgstr[1] ""
+
+#. TRANSLATORS: Announced after Copy path with several items selected; {count} is how many paths
+msgid "{count} path copied"
+msgid_plural "{count} paths copied"
+msgstr[0] ""
+msgstr[1] ""
+
+#. TRANSLATORS: Announced when Paste is used and the clipboard holds no files or folders
+msgid "There are no files on the clipboard"
+msgstr ""
+
+#. TRANSLATORS: Announced when cut items are pasted into the folder they're already in
+msgid "The items are already in this folder"
+msgstr ""
+
+#. TRANSLATORS: Announced when every item to paste was skipped
+msgid "Nothing was pasted"
+msgstr ""
+
+#. TRANSLATORS: Asked about each pasted item whose name is taken, one at a time; {question} is "a.txt is already in Documents.", {number} which item this is, {count} how many there are
+msgid "{question} ({number} of {count})"
+msgstr ""
+
+msgid "Permanently delete {name}? It can't be undone."
+msgstr ""
+
+msgid "Permanently delete {count} item? It can't be undone."
+msgid_plural "Permanently delete {count} items? They can't be undone."
+msgstr[0] ""
+msgstr[1] ""
+
+#. TRANSLATORS: Title of the question asked before deleting items for good
+msgid "Delete permanently"
+msgstr ""
+
+#. TRANSLATORS: Announced when Undo is used with nothing to undo
+msgid "Nothing to undo"
+msgstr ""
+
+#. TRANSLATORS: Announced when Redo is used with nothing to redo
+msgid "Nothing to redo"
+msgstr ""
+
+#. TRANSLATORS: Announced when an operation ended with nothing done, such as an Undo of items since removed
+msgid "Nothing was done"
+msgstr ""
+
+#. TRANSLATORS: Announced after Undo; {result} says what was done to undo, such as "Moved 2 items to Documents"
+msgid "Undo: {result}"
+msgstr ""
+
+#. TRANSLATORS: Announced after Redo; {result} says what was done again
+msgid "Redo: {result}"
+msgstr ""
+
+#. TRANSLATORS: Heading of the list of items an operation failed on; {count} is how many
+msgid "{count} item failed:"
+msgid_plural "{count} items failed:"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "and {count} more"
+msgid_plural "and {count} more"
+msgstr[0] ""
+msgstr[1] ""
+
+#. TRANSLATORS: Title of the message listing items an operation failed on
+msgid "Some items failed"
+msgstr ""
+
+#. TRANSLATORS: Announced when a command that acts on the selected items is used with none selected
+msgid "Nothing selected"
+msgstr ""
+
+msgid "{name} is already in {folder}."
+msgstr ""
+
+msgid "{count} item is already in {folder}: {names}."
+msgid_plural "{count} items are already in {folder}: {names}."
+msgstr[0] ""
+msgstr[1] ""
+
+#. TRANSLATORS: Title of the progress window while copying
+msgid "Copying"
+msgstr ""
+
+msgid "Copying {count} item to {folder}"
+msgid_plural "Copying {count} items to {folder}"
+msgstr[0] ""
+msgstr[1] ""
+
+#. TRANSLATORS: Title of the progress window while moving
+msgid "Moving"
+msgstr ""
+
+msgid "Moving {count} item to {folder}"
+msgid_plural "Moving {count} items to {folder}"
+msgstr[0] ""
+msgstr[1] ""
+
+#. TRANSLATORS: Title of the progress window while deleting
+msgid "Deleting"
+msgstr ""
+
+#. TRANSLATORS: Progress message; {count} is how many items
+msgid "Sending {count} item to the Recycle Bin"
+msgid_plural "Sending {count} items to the Recycle Bin"
+msgstr[0] ""
+msgstr[1] ""
+
+#. TRANSLATORS: Progress message; {count} is how many items
+msgid "Permanently deleting {count} item"
+msgid_plural "Permanently deleting {count} items"
+msgstr[0] ""
+msgstr[1] ""
+
+#. TRANSLATORS: Title of the progress window while restoring items from the Recycle Bin
+msgid "Restoring"
+msgstr ""
+
+msgid "Restoring {count} item from the Recycle Bin"
+msgid_plural "Restoring {count} items from the Recycle Bin"
+msgstr[0] ""
+msgstr[1] ""
+
+#. TRANSLATORS: Title of the progress window while renaming
+msgid "Renaming"
+msgstr ""
+
+#. TRANSLATORS: Progress message; {name} is the item's name
+msgid "Renaming {name}"
+msgstr ""
+
+#. TRANSLATORS: Announced after copying; {count} is how many items, {folder} where to
+msgid "Copied {count} item to {folder}."
+msgid_plural "Copied {count} items to {folder}."
+msgstr[0] ""
+msgstr[1] ""
+
+#. TRANSLATORS: Announced after moving; {count} is how many items, {folder} where to
+msgid "Moved {count} item to {folder}."
+msgid_plural "Moved {count} items to {folder}."
+msgstr[0] ""
+msgstr[1] ""
+
+#. TRANSLATORS: Announced after deleting to the Recycle Bin; {count} is how many items
+msgid "Sent {count} item to the Recycle Bin."
+msgid_plural "Sent {count} items to the Recycle Bin."
+msgstr[0] ""
+msgstr[1] ""
+
+#. TRANSLATORS: Announced after deleting for good; {count} is how many items
+msgid "Permanently deleted {count} item."
+msgid_plural "Permanently deleted {count} items."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Restored {count} item from the Recycle Bin."
+msgid_plural "Restored {count} items from the Recycle Bin."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Renamed {old} to {new}."
+msgstr ""
+
+#. TRANSLATORS: Added to what was done when the user cancelled an operation part way
+msgid "Cancelled."
+msgstr ""
+
 msgid "{folder}, {view}"
 msgstr ""
 
@@ -182,6 +426,17 @@ msgstr ""
 
 #. TRANSLATORS: Announced when the command prompt can't be opened; {error} is the reason
 msgid "Couldn't open the command prompt: {error}"
+msgstr ""
+
+#. TRANSLATORS: Announced when Rename is used in the drive list
+msgid "Drives can't be renamed here"
+msgstr ""
+
+msgid "Couldn't rename {name}: {error}"
+msgstr ""
+
+#. TRANSLATORS: Title of the error shown when an item can't be renamed
+msgid "Rename"
 msgstr ""
 
 #. TRANSLATORS: Announced when Back is pressed in a view that has no earlier folder to return to
@@ -230,10 +485,6 @@ msgstr ""
 
 #. TRANSLATORS: Separates the parts of an item's details: "Modified 15/12/2026 10:30, created ..."
 msgid ", "
-msgstr ""
-
-#. TRANSLATORS: Label for the cancellation button
-msgid "Cancel"
 msgstr ""
 
 #. TRANSLATORS: Label for the confirmation dialog "Yes" button

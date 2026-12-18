@@ -6,7 +6,7 @@ use std::{
 	rc::Rc,
 };
 
-use fi_core::{config::Config, paths};
+use fi_core::{config::Config, paths, undo::History};
 use wxdragon::{app, prelude::*};
 
 use crate::{main_window::MainWindow, translations};
@@ -15,6 +15,8 @@ use crate::{main_window::MainWindow, translations};
 pub struct AppState {
 	pub config: Config,
 	pub config_path: Option<PathBuf>,
+	/// Undo and Redo, for every view.
+	pub history: History,
 }
 
 impl AppState {
@@ -40,7 +42,7 @@ pub fn start(door: Option<doorbell::Door>) {
 	let config_path = paths::config_file();
 	let config = config_path.as_deref().map(Config::load_or_default).unwrap_or_default();
 	translations::init(&config.language);
-	let state = Rc::new(RefCell::new(AppState { config, config_path }));
+	let state = Rc::new(RefCell::new(AppState { config, config_path, history: History::default() }));
 	let window = MainWindow::new(&state);
 	app::set_top_window(&window.frame());
 	MAIN_FRAME.set(Some(window.frame()));

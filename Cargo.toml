@@ -17,6 +17,7 @@ tempfile = "3.27.0"
 toml = "1.2.3"
 tracing = "0.1.44"
 windows = "0.101.0"
+windows-core = "0.101.0"
 
 [workspace.lints.rust]
 unexpected_cfgs = "warn"

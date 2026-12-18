@@ -11,7 +11,7 @@ Read this file first in every session. Keep it short: update the status checkbox
 
 ## Status
 
-Phases 0 to 3 done and checked with a screen reader; phase 4 is next.
+Phases 0 to 4 done and checked with a screen reader; phase 5 next.
 
 ## Building
 - Needs LLVM (libclang, for wxdragon-sys bindgen): `winget install LLVM.LLVM`; `.cargo/config.toml` sets `LIBCLANG_PATH`. The first build compiles wxWidgets (slow).
@@ -56,14 +56,14 @@ Each phase ends with a build that runs, and is checked by hand with NVDA (and id
 - [x] New folder (Ctrl+Shift+N), Settings (Ctrl+,, a placeholder announcement until phase 5), Quit (Alt+F4)
 
 ### Phase 4: Edit menu and file operations
-- [ ] Copy / Cut / Paste via the shell clipboard (CF_HDROP + Preferred DropEffect), interoperable with Explorer
-- [ ] Copy path (Ctrl+Shift+C), one path per line
-- [ ] Copy/move/delete through `IFileOperation` on a worker thread, with a progress window (wx-utils) and announcements
-- [ ] Delete to Recycle Bin, Delete permanently (Shift+Delete, confirmed if confirmations are on)
-- [ ] Paste conflict handling; confirm replacing a group of items if confirmations are on
-- [ ] Rename dialog (F2): Ctrl+Tab / Ctrl+Shift+Tab between selected files, text fully selected, OK applies all, Cancel discards all
-- [ ] After New file (Ctrl+N) makes an item (Folder included), open the rename dialog for it right away, as Explorer starts renaming (in-place editing only if the dialog falls short)
-- [ ] Undo / Redo stack (Ctrl+Z / Ctrl+Y) for rename, move, copy, new file/folder, recycle
+- [x] Copy / Cut / Paste via the shell clipboard (CF_HDROP + Preferred DropEffect), interoperable with Explorer
+- [x] Copy path (Ctrl+Shift+C), one path per line
+- [x] Copy/move/delete through `IFileOperation` on a worker thread, with a progress window (wx-utils) and announcements
+- [x] Delete to Recycle Bin, Delete permanently (Shift+Delete, confirmed if confirmations are on)
+- [x] Paste conflict handling; confirm replacing a group of items if confirmations are on
+- [x] Rename in place (F2, Edit menu): no dialog; the focused item's name is edited in the list item, all selected but a file's extension; Enter renames and keeps focus on the item, Escape cancels
+- [x] After New file (Ctrl+N) makes an item (Folder included), its name opens for editing right away, as in Explorer
+- [x] Undo / Redo stack (Ctrl+Z / Ctrl+Y) for rename, move, copy, new file/folder, recycle
 
 ### Phase 5: Settings dialog
 - [ ] General tab: language combo (system default + languages from `po/`, shown by name), enable confirmations
@@ -97,11 +97,15 @@ Each phase ends with a build that runs, and is checked by hand with NVDA (and id
 - Menu commands act on the view that last had focus. New view (Ctrl+T) is added after the others, opens that view's folder and starts at the drive list; it's named with the smallest free number ("view 2" after "view 1" and "view 3"). The last view can't be closed. Closing one focuses the view that took its place.
 - Go (Ctrl+L) is prefilled with the view's folder, selected. It takes full or relative paths, `%VARIABLES%`, `shell:` names and This PC's parsing name; a file opens its folder with the file focused; names are shown as spelled on disk. Failures are announced.
 - Text prompts (Go, Rename view, New folder) are our own small dialog (label, edit box with its text selected, OK/Cancel), since wx's `TextEntryDialog` doesn't select its text.
-- New folder suggests "New folder", numbered like Explorer when taken; names Windows rejects (characters, CON and the like) get an error dialog and the prompt again. New file shows Explorer's New submenu (`CLSID_NewMenu`) at the focused item. The item made is focused and selected. The New menu's items (Folder too) are made by the shell with its default name, then renamed in phase 4, as in Explorer. Neither is undoable until the undo stack (phase 4).
+- New folder suggests "New folder", numbered like Explorer when taken; names Windows rejects (characters, CON and the like) get an error dialog and the prompt again. New file shows Explorer's New submenu (`CLSID_NewMenu`) at the focused item. The item made is focused and selected. The New menu's items (Folder too) are made by the shell with its default name, then opened for renaming in place, as in Explorer (not when another window, such as the shortcut wizard, is in front). Undo sends either to the Recycle Bin.
 - The command prompt opens with `cmd /k pushd "<folder>"`, so network folders and elevated prompts start in the right place. Shift or Ctrl held when the menu item is chosen means administrator. Commands that need a folder announce they aren't available in the drive list.
-
-## To check with NVDA
-- Nothing pending.
+- There is no rename dialog: F2 edits the name in place (`LVS_EDITLABELS`), as in Explorer. The name is selected but for a file's extension (a folder's, or ".gitignore", whole). Enter renames right away (`MoveFileExW`, never replacing an existing item) and focus stays on the item, moved to its sorted place. A bad name or a failure shows an error, then editing reopens with the typed name. Tab is ignored while editing, so focus can't leave and commit the name unasked. A click on a selected item also starts editing, as in Explorer.
+- While a name is being edited, the Edit menu's shortcuts that are also editing keys (Ctrl+Z/Y/X/C/V, Delete, Shift+Delete) are taken off the menu (relabeled without them), so they reach the edit box; menu commands chosen meanwhile are ignored.
+- Edit menu: Undo, Redo; Cut, Copy, Paste, Copy path; Rename, Delete, Delete permanently. Copy, Cut and Delete act on the selection (nothing selected is announced); Copy path on the selection or else the focused item, and works in the drive list. File commands aren't available in the drive list.
+- The clipboard is plain Win32: `CF_HDROP` plus "Preferred DropEffect" (copy or move), which Explorer writes and reads. Pasting cut items empties the clipboard afterwards, as Explorer does. Only `CF_HDROP` is read, so items from virtual folders (inside a zip, a phone) can't be pasted.
+- Copy, move, recycle and permanent delete go through `IFileOperation` with the shell's own windows off (no progress, conflict or error dialogs). The only shell window left is Explorer's warning when an item is too big for the Recycle Bin. Operations run one at a time, in order, on one worker thread. The progress window (wx-utils) opens only once an operation has run 1 s, so short ones don't move focus; its Cancel stops the operation at the next item. Afterwards the items made in the view's folder are selected (the first focused), and what was done is announced ("Copied 3 items to Documents."). Failures are listed in an error message instead.
+- Paste: copying into the folder the items are in keeps both ("report - Copy.txt"); moving there does nothing. Items whose names are taken: with confirmations on, one question for all of them (Replace, which merges folders, the default; Keep both; Skip; Decide separately for each item, offered when several names are taken, which asks the same question about each in turn; Cancel, at any point, pastes nothing); with confirmations off, they're replaced. The question is asked for one taken name as well as for several.
+- Undo/Redo (one history for all views, 100 steps): each step is the operations that reverse what was actually done, worked out from what the shell reports for each item. Copy is undone by sending the copies to the Recycle Bin (so Redo restores them from there); move by moving back (keeping both if the old name is taken by then); recycle by restoring from the Recycle Bin (moving the `$R` file back and removing its `$I` record); rename by renaming back; New file/folder by recycling. Undo announces "Undo: <what was done>". Items replaced by a paste can't be brought back.
 
 ## Open questions
 - None right now.

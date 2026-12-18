@@ -1,6 +1,7 @@
 //! A view: one location's listing (a folder, or the drive list), the view's name and starting location, and its history.
 
 use std::{
+	cmp::Ordering,
 	mem,
 	path::{Path, PathBuf},
 };
@@ -133,6 +134,17 @@ impl View {
 		self.entries = entries;
 		edits
 	}
+
+	/// Renames the entry `old` to `new`, moving it to where the new name sorts, so the next listing of the folder
+	/// matches. Returns where it was and where it is now; `None` when there's no entry `old`.
+	pub fn rename_entry(&mut self, old: &str, new: &str) -> Option<(usize, usize)> {
+		let from = self.index_of(old)?;
+		let mut entry = self.entries.remove(from);
+		entry.name = new.to_string();
+		let to = self.entries.partition_point(|e| listing::compare(e, &entry) == Ordering::Less);
+		self.entries.insert(to, entry);
+		Some((from, to))
+	}
 }
 
 /// The smallest number from 1 up whose name, made by `name_for`, isn't in `taken`: a new view after "view 1" and
@@ -171,6 +183,20 @@ mod tests {
 		assert_eq!(folder_name(Path::new("C:\\Users\\me\\Downloads")), "Downloads");
 		assert_eq!(folder_name(Path::new("C:\\")), "C:\\");
 		assert_eq!(folder_name(Path::new("\\\\server\\share\\")), "\\\\server\\share\\");
+	}
+
+	#[test]
+	fn renamed_entries_move_to_their_place() {
+		let mut view = View::new("view 1", folder("C:\\"), folder("C:\\"));
+		let mut entries = listing(&["Apps"]);
+		entries.extend(["a.txt", "b.txt", "c.txt"].map(|n| Entry::new(n, false)));
+		view.arrive(Move::Restore, folder("C:\\"), entries, None);
+		assert_eq!(view.rename_entry("a.txt", "d.txt"), Some((1, 3)));
+		assert_eq!(view.rename_entry("c.txt", "C.txt"), Some((2, 2)));
+		assert_eq!(view.rename_entry("Apps", "Zip"), Some((0, 0)));
+		assert_eq!(view.rename_entry("missing", "x"), None);
+		let names: Vec<&str> = view.entries().iter().map(|e| e.name.as_str()).collect();
+		assert_eq!(names, ["Zip", "b.txt", "C.txt", "d.txt"]);
 	}
 
 	#[test]

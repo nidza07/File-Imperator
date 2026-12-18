@@ -7,6 +7,7 @@ mod app;
 mod dialogs;
 mod main_window;
 mod menu;
+mod operations;
 mod translations;
 mod view_pane;
 

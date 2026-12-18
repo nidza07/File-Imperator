@@ -14,9 +14,12 @@ use std::{
 use fi_core::{
 	config::ViewConfig,
 	details::{self, CloudStatus, DriveSpace, ItemDetails},
+	fileop::Operation,
 	listing::{self, Edit, Entry, ListOptions},
 	location::Location,
+	names,
 	shell::{self, ContextMenu},
+	undo::{self, Direction},
 	view::{self, Move, View},
 	watch::{Wait, Watcher},
 };
@@ -24,12 +27,15 @@ use patois::t;
 use windows::Win32::{
 	Foundation::{HWND, LPARAM, POINT, RECT, WPARAM},
 	Graphics::Gdi::ClientToScreen,
-	UI::WindowsAndMessaging::{GA_ROOT, GetAncestor, GetCursorPos, SendMessageW},
+	UI::WindowsAndMessaging::{GA_ROOT, GetAncestor, GetCursorPos, GetForegroundWindow, SendMessageW},
 };
 use wx_utils::tasks::{Task, background_blocking, sleep, spawn_for, spawn_local};
-use wxdragon::{event::window_events::KeyboardEvent, prelude::*};
+use wxdragon::{event::window_events::KeyboardEvent, prelude::*, widgets::list_ctrl::ListCtrlEventData};
 
-use crate::{app::AppState, main_window::not_in_drive_list};
+use crate::{
+	app::AppState,
+	main_window::{name_error_text, not_in_drive_list},
+};
 
 /// While the user is typing a name to find an item, Space belongs to the name rather than toggling selection.
 /// The list view drops what was typed after about this long.
@@ -41,6 +47,11 @@ const MENU_KEY_WINDOW: Duration = Duration::from_millis(500);
 /// `LVM_GETITEMRECT`, and the part of the item it asks for: the label.
 const LVM_GETITEMRECT: u32 = 0x100E;
 const LVIR_LABEL: i32 = 2;
+/// `LVM_GETEDITCONTROL`, the edit box of a name being edited in place, and `EM_SETSEL`, which selects its text.
+const LVM_GETEDITCONTROL: u32 = 0x1018;
+const EM_SETSEL: u32 = 0x00B1;
+
+type Notify = Box<dyn Fn(bool)>;
 
 pub struct ViewPane {
 	list: ListCtrl,
@@ -61,6 +72,12 @@ pub struct ViewPane {
 	/// When Shift+F10 or the Applications key was last pressed, to tell a context menu asked for from the keyboard
 	/// (shown at the focused item) from a right click (shown at the mouse).
 	menu_key_at: Cell<Option<Instant>>,
+	/// The name of the item being renamed in place, while its edit box is open.
+	renaming: RefCell<Option<String>>,
+	/// Set while we open the edit box ourselves, which then selects the name; one opened by a click selects it later.
+	starting_rename: Cell<bool>,
+	/// Told when editing a name in place starts (`true`) and ends.
+	on_renaming: RefCell<Option<Notify>>,
 }
 
 impl ViewPane {
@@ -72,7 +89,9 @@ impl ViewPane {
 		live_region: StaticText,
 		state: Rc<RefCell<AppState>>,
 	) -> Rc<Self> {
-		let list = ListCtrl::builder(&parent).with_style(ListCtrlStyle::Report | ListCtrlStyle::NoHeader).build();
+		let list = ListCtrl::builder(&parent)
+			.with_style(ListCtrlStyle::Report | ListCtrlStyle::NoHeader | ListCtrlStyle::EditLabels)
+			.build();
 		list.insert_column(0, "", ListColumnFormat::Left, -1);
 		let pane = Rc::new(Self {
 			list,
@@ -86,6 +105,9 @@ impl ViewPane {
 			last_typed: Cell::new(None),
 			space_for_find: Cell::new(false),
 			menu_key_at: Cell::new(None),
+			renaming: RefCell::new(None),
+			starting_rename: Cell::new(false),
+			on_renaming: RefCell::new(None),
 		});
 		pane.update_name();
 		let weak = Rc::downgrade(&pane);
@@ -123,6 +145,27 @@ impl ViewPane {
 				pane.show_context_menu();
 			}
 		});
+		// Renaming in place: F2, a new item from the New menu, or a click on the selected item.
+		let weak = Rc::downgrade(&pane);
+		list.bind_internal(EventType::LIST_BEGIN_LABEL_EDIT, move |event| {
+			let index = ListCtrlEventData::new(event).get_item_index();
+			match (weak.upgrade(), usize::try_from(index)) {
+				(Some(pane), Ok(index)) => pane.rename_began(&event, index),
+				_ => event.veto(),
+			}
+		});
+		let weak = Rc::downgrade(&pane);
+		list.bind_internal(EventType::LIST_END_LABEL_EDIT, move |event| {
+			// The list's text only ever changes through the model.
+			event.veto();
+			let data = ListCtrlEventData::new(event);
+			let Some(pane) = weak.upgrade() else { return };
+			let Some(old) = pane.renaming.take() else { return };
+			pane.renaming_changed(false);
+			if data.is_edit_cancelled() != Some(true) {
+				pane.finish_rename(&old, &data.get_label().unwrap_or_default());
+			}
+		});
 		pane.restore();
 		pane
 	}
@@ -138,6 +181,41 @@ impl ViewPane {
 
 	pub fn has_focus(&self) -> bool {
 		self.list.has_focus()
+	}
+
+	/// Whether an item's name is being edited in place.
+	pub fn is_renaming(&self) -> bool {
+		self.renaming.borrow().is_some()
+	}
+
+	/// Calls `notify` when editing a name in place starts (`true`) and ends.
+	pub fn on_renaming(&self, notify: impl Fn(bool) + 'static) {
+		*self.on_renaming.borrow_mut() = Some(Box::new(notify));
+	}
+
+	fn renaming_changed(&self, renaming: bool) {
+		if let Some(notify) = self.on_renaming.borrow().as_ref() {
+			notify(renaming);
+		}
+	}
+
+	/// The selected items' paths, in list order; empty in the drive list too.
+	pub fn selected_paths(&self) -> Vec<PathBuf> {
+		let model = self.model.borrow();
+		if model.current().folder().is_none() {
+			return Vec::new();
+		}
+		self.selected_indexes().into_iter().filter_map(|i| model.path(i)).collect()
+	}
+
+	/// The selected items' paths, or the focused item's when none is selected; drive roots in the drive list.
+	pub fn selected_or_focused_paths(&self) -> Vec<PathBuf> {
+		let mut indexes = self.selected_indexes();
+		if indexes.is_empty() {
+			indexes.extend(self.focused_index());
+		}
+		let model = self.model.borrow();
+		indexes.into_iter().filter_map(|i| model.path(i)).collect()
 	}
 
 	pub fn focus(&self) {
@@ -366,7 +444,8 @@ impl ViewPane {
 		}
 	}
 
-	/// New file (Ctrl+N): Explorer's New menu for the folder, at the focused item. The item made gets focus.
+	/// New file (Ctrl+N): Explorer's New menu for the folder, at the focused item. The item made gets focus, and its
+	/// name is opened for editing, as Explorer does.
 	pub fn show_new_menu(self: &Rc<Self>) {
 		self.cancel_details();
 		let Some(folder) = self.folder() else {
@@ -378,7 +457,7 @@ impl ViewPane {
 			Ok(true) => {
 				// Most items are made by the time the command returns; others (a shortcut, from its wizard) arrive
 				// later and are only listed.
-				self.reload_then_focus_where(move |model| {
+				self.reload_then_focus_where(true, move |model| {
 					model.entries().iter().position(|e| !before.contains(&e.name))
 				});
 			}
@@ -415,10 +494,12 @@ impl ViewPane {
 	/// Lists the folder again now, rather than waiting for the watcher, then focuses and selects the item named
 	/// `name`: one just made.
 	pub fn reload_then_focus(self: &Rc<Self>, name: String) {
-		self.reload_then_focus_where(move |model| model.index_of(&name));
+		self.reload_then_focus_where(false, move |model| model.index_of(&name));
 	}
 
-	fn reload_then_focus_where(self: &Rc<Self>, pick: impl FnOnce(&View) -> Option<usize> + 'static) {
+	/// Like [`Self::reload_then_focus`], focusing the item `pick` chooses; then, when `rename`, opens its name for
+	/// editing, unless another window (a wizard the New command opened) is in front.
+	fn reload_then_focus_where(self: &Rc<Self>, rename: bool, pick: impl FnOnce(&View) -> Option<usize> + 'static) {
 		let generation = self.generation.get();
 		let location = self.model.borrow().current().clone();
 		let pane = Rc::clone(self);
@@ -435,8 +516,183 @@ impl ViewPane {
 			let index = pick(&pane.model.borrow());
 			if let Some(index) = index {
 				pane.select_only(index);
+				// A new item: Undo sends it to the Recycle Bin.
+				let path = pane.model.borrow().path(index);
+				if let Some(path) = path.filter(|_| rename) {
+					pane.state.borrow_mut().history.record(Direction::Do, undo::undo_new(path));
+				}
+				// SAFETY: a plain query.
+				if rename && unsafe { GetForegroundWindow() } == pane.owner() {
+					pane.edit_name(index, None);
+				}
 			}
 		});
+	}
+
+	/// Lists the folder again now, then selects the items named `names` (those just made), focusing the first; with
+	/// none, focus stays as the refresh leaves it.
+	pub fn reload_then_select(self: &Rc<Self>, names: Vec<String>) {
+		let generation = self.generation.get();
+		let location = self.model.borrow().current().clone();
+		let pane = Rc::clone(self);
+		let options = self.options;
+		spawn_for(&self.list, async move {
+			let listed = background_blocking(move || listing::list(&location, options)).await;
+			if pane.generation.get() != generation {
+				return;
+			}
+			if let Ok(entries) = listed {
+				pane.refresh(entries);
+			}
+			let mut indexes: Vec<usize> = {
+				let model = pane.model.borrow();
+				names.iter().filter_map(|name| model.index_of(name)).collect()
+			};
+			indexes.sort_unstable();
+			let Some(&first) = indexes.first() else { return };
+			pane.select_only(first);
+			for &index in &indexes[1..] {
+				pane.list.set_item_state(item(index), ListItemState::Selected, ListItemState::Selected);
+			}
+		});
+	}
+
+	/// Rename (F2): opens the focused item's name for editing in place. Enter renames it, Escape leaves it.
+	pub fn rename_focused(&self) {
+		if self.is_renaming() {
+			return;
+		}
+		if *self.model.borrow().current() == Location::Drives {
+			// TRANSLATORS: Announced when Rename is used in the drive list
+			self.announce(&t("Drives can't be renamed here"));
+			return;
+		}
+		if let Some(index) = self.focused_index() {
+			self.edit_name(index, None);
+		}
+	}
+
+	/// Opens the name of the item at `index` for editing, showing `typed` in place of it when given (after a name
+	/// that couldn't be used). The name starts selected, all but a file's extension.
+	fn edit_name(&self, index: usize, typed: Option<&str>) {
+		let entry = {
+			let model = self.model.borrow();
+			model.entry(index).filter(|_| *model.current() != Location::Drives).cloned()
+		};
+		let Some(entry) = entry else { return };
+		// The list must have focus to start editing.
+		self.list.set_focus();
+		self.focus_item(index, false);
+		self.starting_rename.set(true);
+		let edit = self.list.edit_label(item(index));
+		self.starting_rename.set(false);
+		let text = typed.unwrap_or(&entry.name);
+		if typed.is_some() {
+			edit.set_value(text);
+		}
+		let stem = names::stem_len(text, entry.is_dir);
+		edit.set_selection(0, i64::try_from(stem).unwrap_or(i64::MAX));
+	}
+
+	/// The list is opening an item's edit box: allowed for files and folders, not drives.
+	fn rename_began(&self, event: &Event, index: usize) {
+		let entry = {
+			let model = self.model.borrow();
+			model.entry(index).filter(|_| *model.current() != Location::Drives).cloned()
+		};
+		let Some(entry) = entry else {
+			event.veto();
+			return;
+		};
+		self.cancel_details();
+		self.renaming_changed(true);
+		if !self.starting_rename.get() {
+			// Opened by a click: select the name once the box exists.
+			let list = self.list.get_handle().addr();
+			let stem = names::stem_len(&entry.name, entry.is_dir);
+			spawn_for(&self.list, async move {
+				let list = HWND(ptr::with_exposed_provenance_mut(list));
+				// SAFETY: plain messages to the list and its edit box; to a box already gone they do nothing.
+				unsafe {
+					let edit = SendMessageW(list, LVM_GETEDITCONTROL, None, None);
+					if edit.0 != 0 {
+						let edit = HWND(ptr::with_exposed_provenance_mut(edit.0.cast_unsigned()));
+						SendMessageW(edit, EM_SETSEL, Some(WPARAM(0)), Some(LPARAM(stem.cast_signed())));
+					}
+				}
+			});
+		}
+		*self.renaming.borrow_mut() = Some(entry.name);
+	}
+
+	/// Enter in the edit box: renames the item `old` to what was typed, keeping focus on it in its new place. A name
+	/// that can't be used is explained, then the edit box opens again with it.
+	///
+	/// Runs while the list ends the edit, so when focus returns to the list the item is already renamed and is read
+	/// by its new name.
+	#[expect(clippy::literal_string_with_formatting_args, reason = "named placeholders, which translators can move")]
+	fn finish_rename(self: &Rc<Self>, old: &str, typed: &str) {
+		let name = match names::clean(typed) {
+			Ok(name) => name,
+			Err(e) => {
+				self.rename_again(old, typed, name_error_text(&e));
+				return;
+			}
+		};
+		if name == old {
+			return;
+		}
+		let Some(folder) = self.folder() else { return };
+		match names::rename(&folder.join(old), &name) {
+			Ok(path) => {
+				let undo = Operation::Rename { from: path, name: old.to_string() };
+				self.state.borrow_mut().history.record(Direction::Do, vec![undo]);
+				self.show_renamed(old, &name);
+			}
+			Err(e) => {
+				tracing::info!(old, name, error = %e, "couldn't rename an item");
+				// TRANSLATORS: Error when an item can't be renamed; {name} is its current name, {error} the reason
+				let message =
+					t("Couldn't rename {name}: {error}").replace("{name}", old).replace("{error}", &error_text(&e));
+				self.rename_again(old, typed, message);
+			}
+		}
+	}
+
+	/// Shows `message` once the edit has ended, then opens the name of `old` for editing again, with `typed` in it.
+	fn rename_again(self: &Rc<Self>, old: &str, typed: &str, message: String) {
+		let (pane, old, typed) = (Rc::clone(self), old.to_string(), typed.to_string());
+		spawn_for(&self.list, async move {
+			// TRANSLATORS: Title of the error shown when an item can't be renamed
+			wx_utils::show_error(&pane.list, message, &t("Rename"));
+			let index = pane.model.borrow().index_of(&old);
+			if let Some(index) = index {
+				pane.edit_name(index, Some(&typed));
+			}
+		});
+	}
+
+	/// The item `old` was renamed to `new`: moves it to its place in the list, rewriting only the rows in between,
+	/// and focuses it there. Selection moves with the items.
+	fn show_renamed(&self, old: &str, new: &str) {
+		let selected: HashSet<usize> = self.selected_indexes().into_iter().collect();
+		let moved = self.model.borrow_mut().rename_entry(old, new);
+		let Some((from, to)) = moved else { return };
+		let model = self.model.borrow();
+		for row in from.min(to)..=from.max(to) {
+			// Where this row's item was before.
+			let was = if row == to {
+				from
+			} else if from < to {
+				row + 1
+			} else {
+				row - 1
+			};
+			self.list.set_item_text(item(row), &model.entries()[row].name);
+			let state = if selected.contains(&was) { ListItemState::Selected } else { ListItemState::None };
+			self.list.set_item_state(item(row), state, ListItemState::Selected);
+		}
+		self.focus_item(to, false);
 	}
 
 	/// Announces the focused item's details once focus has rested on it for the configured time.
@@ -453,7 +709,7 @@ impl ViewPane {
 		drop(self.details.replace(Some(task)));
 	}
 
-	fn cancel_details(&self) {
+	pub fn cancel_details(&self) {
 		drop(self.details.take());
 	}
 
