@@ -266,6 +266,10 @@ impl ViewPane {
 	/// Stops watching, so the watcher's thread ends, and drops any pending announcement.
 	pub fn close(&self) {
 		self.cancel_details();
+		self.stop_watching();
+	}
+
+	fn stop_watching(&self) {
 		if let Some(watcher) = self.watcher.borrow_mut().take() {
 			watcher.stop();
 		}
@@ -276,8 +280,9 @@ impl ViewPane {
 		let Some(code) = key.get_key_code() else { return false };
 		let (control, alt, shift) = (key.control_down(), key.alt_down(), key.shift_down());
 		let plain = !control && !alt && !shift;
-		// Any key restarts the wait before the focused item's details are announced.
-		self.schedule_details();
+		// Details are only for resting on an item: any key stops the wait. A key that moves focus to another item
+		// starts it again through the focus event, which comes after this.
+		self.cancel_details();
 		if code == WXK_WINDOWS_MENU || (code == WXK_F10 && shift && !control && !alt) {
 			// The list turns this key into a context menu event, handled there.
 			self.menu_key_at.set(Some(Instant::now()));
@@ -868,7 +873,7 @@ impl ViewPane {
 	}
 
 	/// Replaces the list's items with the model's, focusing and selecting the item named `focus`, or else the first.
-	fn fill(&self, focus: Option<&str>) {
+	fn fill(self: &Rc<Self>, focus: Option<&str>) {
 		let model = self.model.borrow();
 		self.list.freeze();
 		self.list.delete_all_items();
@@ -884,6 +889,10 @@ impl ViewPane {
 			}
 		} else {
 			self.focus_item(target, true);
+			// Focusing an item from code doesn't always send the list's focus event, so start the wait here: the
+			// details of the item a folder opens on are read too, once the user rests on it.
+			drop(model);
+			self.schedule_details();
 		}
 	}
 
@@ -921,7 +930,8 @@ impl ViewPane {
 	/// Watches the current location, refreshing the list when items are added, removed or renamed, or drives come
 	/// and go.
 	fn watch(self: &Rc<Self>) {
-		self.close();
+		// Only the old watcher: the wait for the details of the item just focused must go on.
+		self.stop_watching();
 		let location = self.model.borrow().current().clone();
 		let watcher = match Watcher::new(&location) {
 			Ok(watcher) => Arc::new(watcher),

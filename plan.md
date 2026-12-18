@@ -65,7 +65,7 @@ Each phase ends with a build that runs, and is checked by hand with NVDA (and id
 - [x] After New file (Ctrl+N) makes an item (Folder included), its name opens for editing right away, as in Explorer
 - [x] Undo / Redo stack (Ctrl+Z / Ctrl+Y) for rename, move, copy, new file/folder, recycle
 - [x] Paste conflicts: "Decide separately for each item" checkbox, and "Apply to all" in the question about each item
-- [ ] New folder (Ctrl+Shift+N) runs the New menu's Folder command and renames in place, like New file (no dialog)
+- [x] New folder (Ctrl+Shift+N) runs the New menu's Folder command and renames in place, like New file (no dialog)
 
 ### Phase 5: Settings dialog
 - [ ] General tab: language combo (system default + languages from `po/`, shown by name), enable confirmations
@@ -92,7 +92,7 @@ Each phase ends with a build that runs, and is checked by hand with NVDA (and id
 - A watched folder whose whole drive disappears sends the view to the drive list.
 - Views persist across restarts.
 - Permanent delete cannot be undone; undoing a Recycle Bin delete restores from the bin.
-- Item details come from one `FindFirstFileExW` (times, size, attributes, reparse tag), so a cloud file is never downloaded to read them. Times use the user's short date and time formats, sizes `StrFormatByteSizeEx` (as Explorer). A drive in the drive list announces "<free> free of <total>". Any key, focus change, or the list losing focus restarts or cancels the wait.
+- Item details come from one `FindFirstFileExW` (times, size, attributes, reparse tag), so a cloud file is never downloaded to read them. Times use the user's short date and time formats, sizes `StrFormatByteSizeEx` (as Explorer). A drive in the drive list announces "<free> free of <total>". Focus moving to an item (including the one a folder opens on at startup or after navigating, or the list getting focus) starts the wait; any key, or the list losing focus, stops it, and only a later focus change starts it again. Details are read only when the user rests on an item without pressing anything.
 - Enter and Shift+Enter act on the focused item only; the context menu acts on the selection, or on the folder's background (New, Paste...) when nothing is selected. Opening runs on a background thread (STA, `SEE_MASK_NOASYNC`) so a slow association never blocks the UI; a cancelled "Open with" dialog isn't reported.
 - The context menu is owned by the main frame, subclassed while it shows so `IContextMenu2/3` get the submenu messages. A context-menu event within 0.5 s of Shift+F10 / Applications opens at the focused item, otherwise at the mouse (wxDragon doesn't expose the event's position).
 - Secondary actions are found in the file's context menu by verb, or by menu text (access keys and case ignored) when the command has no verb. Folders and files without an extension have none.
