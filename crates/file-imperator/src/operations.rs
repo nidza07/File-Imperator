@@ -150,12 +150,17 @@ impl Commands {
 	}
 
 	/// Asks what to do with the pasted `items` whose names are taken in `folder`: one question for all of them, which
-	/// can also lead to one question for each. One choice per item, in order; `None` when cancelled.
+	/// can also lead to one question for each, where "Apply to all" answers for the rest too. One choice per item, in
+	/// order; `None` when cancelled.
 	#[expect(clippy::literal_string_with_formatting_args, reason = "named placeholders, which translators can move")]
 	fn ask_conflicts(&self, items: &[&Path], folder: &Path) -> Option<Vec<ConflictChoice>> {
 		let message = conflict_message(items, folder);
-		match dialogs::ask_conflict(&self.frame, &message, items.len() > 1)? {
-			dialogs::ConflictAnswer::All(choice) => Some(vec![choice; items.len()]),
+		let checkbox =
+			if items.len() > 1 { dialogs::ConflictCheckbox::Separately } else { dialogs::ConflictCheckbox::None };
+		match dialogs::ask_conflict(&self.frame, &message, checkbox)? {
+			dialogs::ConflictAnswer::Choice(choice) | dialogs::ConflictAnswer::ToAll(choice) => {
+				Some(vec![choice; items.len()])
+			}
 			dialogs::ConflictAnswer::Separately => {
 				let mut choices = Vec::with_capacity(items.len());
 				for (number, item) in items.iter().enumerate() {
@@ -164,8 +169,17 @@ impl Commands {
 						.replace("{question}", &conflict_message(&[item], folder))
 						.replace("{number}", &(number + 1).to_string())
 						.replace("{count}", &items.len().to_string());
-					match dialogs::ask_conflict(&self.frame, &message, false)? {
-						dialogs::ConflictAnswer::All(choice) => choices.push(choice),
+					let checkbox = if number + 1 < items.len() {
+						dialogs::ConflictCheckbox::ApplyToAll
+					} else {
+						dialogs::ConflictCheckbox::None
+					};
+					match dialogs::ask_conflict(&self.frame, &message, checkbox)? {
+						dialogs::ConflictAnswer::Choice(choice) => choices.push(choice),
+						dialogs::ConflictAnswer::ToAll(choice) => {
+							choices.resize(items.len(), choice);
+							break;
+						}
 						dialogs::ConflictAnswer::Separately => unreachable!("not offered for one item"),
 					}
 				}
@@ -408,7 +422,7 @@ fn conflict_message(items: &[&Path], folder: &Path) -> String {
 	let folder = view::folder_name(folder);
 	let mut names: Vec<String> = items.iter().take(NAMED).map(|p| view::folder_name(p)).collect();
 	if items.len() > NAMED {
-		names.push("…".to_string());
+		names.push("â€¦".to_string());
 	}
 	match items {
 		// TRANSLATORS: Asked when a pasted item's name is taken; {name} is the item, {folder} where it's pasted

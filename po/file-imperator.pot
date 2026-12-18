@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: file-imperator 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-18 04:13+0100\n"
+"POT-Creation-Date: 2026-12-18 17:17+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -28,6 +28,14 @@ msgstr ""
 msgid "Items already there"
 msgstr ""
 
+#. TRANSLATORS: Checkbox in the question about several pasted items whose names are taken: checking it asks about each one in turn
+msgid "&Decide separately for each item"
+msgstr ""
+
+#. TRANSLATORS: Checkbox in the question about one pasted item whose name is taken: the choice is used for the items after it too
+msgid "&Apply to all"
+msgstr ""
+
 #. TRANSLATORS: Button that replaces the items already there with the pasted ones (folders are merged)
 msgid "&Replace"
 msgstr ""
@@ -38,10 +46,6 @@ msgstr ""
 
 #. TRANSLATORS: Button that leaves out the items whose names are taken, pasting the rest
 msgid "&Skip"
-msgstr ""
-
-#. TRANSLATORS: Button that asks again about each pasted item whose name is taken, one at a time
-msgid "&Decide separately for each item"
 msgstr ""
 
 #. TRANSLATORS: Label for the cancellation button
