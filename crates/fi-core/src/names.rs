@@ -1,7 +1,7 @@
-//! Names of files and folders: what Windows allows, a free name to suggest, and renaming.
+//! Names of files and folders: what Windows allows, and renaming.
 
 use std::{
-	fs, io,
+	io,
 	os::windows::ffi::OsStrExt,
 	path::{Path, PathBuf},
 };
@@ -48,21 +48,6 @@ pub fn clean(text: &str) -> Result<String, NameError> {
 	Ok(name.to_string())
 }
 
-/// `base`, or "base (2)", "base (3)" and so on: the first that `taken` says is free, as Explorer numbers new items.
-pub fn free_name(base: &str, taken: impl Fn(&str) -> bool) -> String {
-	if !taken(base) {
-		return base.to_string();
-	}
-	(2..usize::MAX).map(|n| format!("{base} ({n})")).find(|name| !taken(name)).expect("some number is free")
-}
-
-/// Makes a folder named `name` (already [`clean`]ed) in `parent`, returning its path.
-pub fn create_folder(parent: &Path, name: &str) -> io::Result<PathBuf> {
-	let path = parent.join(name);
-	fs::create_dir(&path)?;
-	Ok(path)
-}
-
 /// Renames the item at `path` to `name` (already [`clean`]ed), in the same folder, returning its new path.
 /// Never replaces an item that already has that name; a change of case alone is allowed.
 pub fn rename(path: &Path, name: &str) -> io::Result<PathBuf> {
@@ -94,6 +79,8 @@ pub fn stem_len(name: &str, is_dir: bool) -> usize {
 
 #[cfg(test)]
 mod tests {
+	use std::fs;
+
 	use super::*;
 
 	#[test]
@@ -115,21 +102,6 @@ mod tests {
 		assert_eq!(clean("COM10"), Ok("COM10".into()));
 		assert_eq!(clean("console"), Ok("console".into()));
 		assert_eq!(clean("lpt"), Ok("lpt".into()));
-	}
-
-	#[test]
-	fn free_names_are_numbered() {
-		let taken = ["New folder", "New folder (2)"];
-		assert_eq!(free_name("New folder", |n| taken.contains(&n)), "New folder (3)");
-		assert_eq!(free_name("Other", |n| taken.contains(&n)), "Other");
-	}
-
-	#[test]
-	fn folders_are_created() {
-		let dir = tempfile::tempdir().unwrap();
-		let made = create_folder(dir.path(), "Docs").unwrap();
-		assert!(made.is_dir());
-		assert_eq!(create_folder(dir.path(), "Docs").unwrap_err().kind(), io::ErrorKind::AlreadyExists);
 	}
 
 	#[test]

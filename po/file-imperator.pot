@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: file-imperator 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-18 17:17+0100\n"
+"POT-Creation-Date: 2026-12-18 17:26+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -92,19 +92,6 @@ msgstr ""
 msgid "The last view can't be closed"
 msgstr ""
 
-#. TRANSLATORS: Suggested name for a new folder, numbered "New folder (2)" when taken, as Explorer does
-#. TRANSLATORS: Title of the dialog that makes a folder
-msgid "New folder"
-msgstr ""
-
-#. TRANSLATORS: Label of the edit box for a new folder's name
-msgid "&Folder name:"
-msgstr ""
-
-#. TRANSLATORS: Announced when a folder can't be made; {folder} is its name, {error} the reason
-msgid "Couldn't make {folder}: {error}"
-msgstr ""
-
 #. TRANSLATORS: Announced when a command that needs a folder (New folder, command prompt...) is used in the drive list
 msgid "Not available in the drive list; open a folder first"
 msgstr ""
@@ -145,8 +132,8 @@ msgstr ""
 msgid "New &file..."
 msgstr ""
 
-#. TRANSLATORS: File menu item that makes a folder in the current folder
-msgid "New f&older..."
+#. TRANSLATORS: File menu item that makes a folder in the current folder, its name then opened for editing in the list
+msgid "New f&older"
 msgstr ""
 
 #. TRANSLATORS: File menu item that opens a command prompt in the current folder. Held Shift or Ctrl opens it as administrator.

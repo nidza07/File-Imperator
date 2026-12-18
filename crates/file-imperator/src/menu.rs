@@ -24,8 +24,8 @@ pub fn create_menu_bar() -> MenuBar {
 	file.append_separator();
 	// TRANSLATORS: File menu item that shows Windows' New menu (text document, shortcut...) for the current folder
 	add(ID_NEW_FILE, t("New &file..."), "Ctrl+N");
-	// TRANSLATORS: File menu item that makes a folder in the current folder
-	add(ID_NEW_FOLDER, t("New f&older..."), "Ctrl+Shift+N");
+	// TRANSLATORS: File menu item that makes a folder in the current folder, its name then opened for editing in the list
+	add(ID_NEW_FOLDER, t("New f&older"), "Ctrl+Shift+N");
 	file.append_separator();
 	// TRANSLATORS: File menu item that opens a command prompt in the current folder. Held Shift or Ctrl opens it as administrator.
 	add(ID_COMMAND_PROMPT, t("Open command &prompt here"), "");

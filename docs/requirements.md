@@ -49,7 +49,7 @@ The full feature spec. The plan's checkboxes track progress against this.
 | Open command prompt here | | `cmd` in the last focused view's folder. As administrator when activated with Ctrl+Shift+Enter, Shift+Enter, Ctrl+Enter, or Shift+left click. |
 | Settings | Ctrl+, | Opens settings. |
 | New file | Ctrl+N | Shell "New" submenu (text document, shortcut, ...) for the last focused view's folder. |
-| New folder | Ctrl+Shift+N | Input box for a name; creates the folder in the last focused view. |
+| New folder | Ctrl+Shift+N | Runs the New menu's Folder command in the last focused view, then opens the new folder's name for editing in the list, as New file does. |
 | Quit | Alt+F4 | Closes the app. |
 
 ### Edit
@@ -76,7 +76,7 @@ The full feature spec. The plan's checkboxes track progress against this.
 ### Copy, cut and paste
 - The clipboard is shared with Explorer: items copied or cut in either are pasted in the other.
 - Paste goes into the view's current folder. Copying into the folder the items are in keeps both (new names, as Explorer gives); moving there does nothing.
-- Items whose names are taken: when confirmations are on, one question for all of them, naming them: Replace (folders are merged; the default), Keep both, Skip, Decide separately for each item (when several names are taken: then the same question is asked about each item in turn, "(2 of 5)"), or Cancel (at any point, pasting nothing). When confirmations are off, they're replaced.
+- Items whose names are taken: when confirmations are on, one question for all of them, naming them: Replace (folders are merged; the default), Keep both, Skip, or Cancel (at any point, pasting nothing). When several names are taken, a "Decide separately for each item" checkbox (unchecked) goes, once checked, straight to the same question about each item in turn, "(2 of 5)", each but the last with an "Apply to all" checkbox that uses the answer for that item and all after it. When confirmations are off, they're replaced.
 - Long operations show a progress window with Cancel; short ones don't, so focus stays put. When done, the pasted items are selected and what was done is announced; items that failed are listed in an error message.
 
 ### Undo and redo

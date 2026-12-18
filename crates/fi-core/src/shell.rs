@@ -35,6 +35,8 @@ use crate::config::SecondaryAction;
 
 /// `CMIC_MASK_UNICODE`, which the windows crate leaves out: the W fields of `CMINVOKECOMMANDINFOEX` are filled in.
 const CMIC_MASK_UNICODE: u32 = 0x4000;
+/// The verb of the New menu's Folder command (`CMDSTR_NEWFOLDER`).
+pub const NEW_FOLDER_VERB: &str = "NewFolder";
 /// The first menu id handed to a context menu; 0 means nothing was chosen.
 const FIRST_ID: u32 = 1;
 const LAST_ID: u32 = 0x7FFF;
@@ -227,6 +229,16 @@ impl ContextMenu {
 			};
 			found.then_some(id)
 		})
+	}
+
+	/// Runs the command whose canonical verb is `verb`, such as [`NEW_FOLDER_VERB`] in the New menu, without showing
+	/// the menu.
+	pub fn run_verb(&self, verb: &str, owner: HWND, point: POINT) -> io::Result<()> {
+		let action = SecondaryAction { verb: verb.to_string(), label: String::new() };
+		let id = self
+			.find(&action)
+			.ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, format!("no \"{verb}\" command in the menu")))?;
+		self.invoke(id, owner, point)
 	}
 
 	/// Runs the command with menu id `id`.
@@ -504,11 +516,7 @@ mod tests {
 		let _com = ComApartment::enter();
 		let dir = tempfile::tempdir().unwrap();
 		let menu = ContextMenu::for_new(dir.path()).unwrap();
-		let mut ids = Vec::new();
-		menu.collect(menu.shown, &mut ids);
-		let folder = SecondaryAction { verb: "NewFolder".into(), label: String::new() };
-		let id = menu.find(&folder).unwrap_or_else(|| panic!("{ids:?}"));
-		menu.invoke(id, HWND::default(), POINT::default()).unwrap();
+		menu.run_verb(NEW_FOLDER_VERB, HWND::default(), POINT::default()).unwrap();
 		let made: Vec<_> = fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().path()).collect();
 		assert!(made.len() == 1 && made[0].is_dir(), "{made:?}");
 	}

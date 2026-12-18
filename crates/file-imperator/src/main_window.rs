@@ -10,9 +10,9 @@ use fi_core::{
 	clipboard::Effect,
 	listing::ListOptions,
 	location::Location,
-	names::{self, NameError},
+	names::NameError,
 	paths,
-	undo::{self, Direction},
+	undo::Direction,
 	view::{self, View},
 };
 use patois::t;
@@ -203,7 +203,7 @@ impl Shared {
 			menu::ID_RENAME_VIEW => self.rename_view(&pane),
 			menu::ID_CLOSE_VIEW => self.close_view(&pane),
 			menu::ID_NEW_FILE => pane.show_new_menu(),
-			menu::ID_NEW_FOLDER => self.new_folder(&pane),
+			menu::ID_NEW_FOLDER => pane.new_folder(),
 			menu::ID_COMMAND_PROMPT => pane.open_command_prompt(modifier_down()),
 			menu::ID_RENAME => pane.rename_focused(),
 			menu::ID_UNDO => self.commands.undo(&pane, Direction::Undo),
@@ -312,48 +312,6 @@ impl Shared {
 		pane.destroy();
 		self.relayout();
 		next.focus();
-	}
-
-	/// New folder (Ctrl+Shift+N): asks for a name, makes the folder, and focuses it.
-	#[expect(clippy::literal_string_with_formatting_args, reason = "named placeholders, which translators can move")]
-	fn new_folder(&self, pane: &Rc<ViewPane>) {
-		let Some(folder) = pane.folder() else {
-			pane.announce(&not_in_drive_list());
-			return;
-		};
-		// TRANSLATORS: Suggested name for a new folder, numbered "New folder (2)" when taken, as Explorer does
-		let mut name = names::free_name(&t("New folder"), |n| pane.has_item(n));
-		let name = loop {
-			// TRANSLATORS: Title of the dialog that makes a folder
-			let title = t("New folder");
-			// TRANSLATORS: Label of the edit box for a new folder's name
-			let Some(typed) = dialogs::prompt(&self.frame, &title, &t("&Folder name:"), &name) else { return };
-			match names::clean(&typed) {
-				Ok(clean) => break clean,
-				Err(e) => {
-					wx_utils::show_error(&self.frame, name_error_text(&e), &title);
-					name = typed;
-				}
-			}
-		};
-		let (pane, state) = (Rc::clone(pane), Rc::clone(&self.state));
-		spawn_for(&pane.list(), async move {
-			let making = name.clone();
-			match background_blocking(move || names::create_folder(&folder, &making)).await {
-				Ok(path) => {
-					state.borrow_mut().history.record(Direction::Do, undo::undo_new(path));
-					pane.reload_then_focus(name);
-				}
-				Err(e) => {
-					tracing::info!(name, error = %e, "couldn't make a folder");
-					// TRANSLATORS: Announced when a folder can't be made; {folder} is its name, {error} the reason
-					let message = t("Couldn't make {folder}: {error}")
-						.replace("{folder}", &name)
-						.replace("{error}", &error_text(&e));
-					pane.announce(&message);
-				}
-			}
-		});
 	}
 }
 

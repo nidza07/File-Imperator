@@ -245,12 +245,6 @@ impl ViewPane {
 		self.model.borrow().current().folder().map(Path::to_path_buf)
 	}
 
-	/// Whether the folder holds an item named `name`, ignoring case as Windows does.
-	pub fn has_item(&self, name: &str) -> bool {
-		let name = name.to_lowercase();
-		self.model.borrow().entries().iter().any(|e| e.name.to_lowercase() == name)
-	}
-
 	/// Opens `location`, focusing the item named `focus`; when the view is already there, just focuses the item.
 	pub fn go_to(self: &Rc<Self>, location: Location, focus: Option<String>) {
 		if *self.model.borrow().current() != location {
@@ -447,19 +441,29 @@ impl ViewPane {
 	/// New file (Ctrl+N): Explorer's New menu for the folder, at the focused item. The item made gets focus, and its
 	/// name is opened for editing, as Explorer does.
 	pub fn show_new_menu(self: &Rc<Self>) {
+		self.run_new_menu(ContextMenu::show);
+	}
+
+	/// New folder (Ctrl+Shift+N): the New menu's Folder command, run without showing the menu, so the folder is made
+	/// and named as with New file.
+	pub fn new_folder(self: &Rc<Self>) {
+		self.run_new_menu(|menu, owner, point| menu.run_verb(shell::NEW_FOLDER_VERB, owner, point).map(|()| true));
+	}
+
+	/// Runs a command of the New menu for the folder (`run` says whether one ran), then focuses the item made and
+	/// opens its name for editing.
+	fn run_new_menu(self: &Rc<Self>, run: impl FnOnce(&ContextMenu, HWND, POINT) -> io::Result<bool>) {
 		self.cancel_details();
 		let Some(folder) = self.folder() else {
 			self.announce(&not_in_drive_list());
 			return;
 		};
 		let before: HashSet<String> = self.model.borrow().entries().iter().map(|e| e.name.clone()).collect();
-		match ContextMenu::for_new(&folder).and_then(|menu| menu.show(self.owner(), self.menu_point())) {
+		match ContextMenu::for_new(&folder).and_then(|menu| run(&menu, self.owner(), self.menu_point())) {
 			Ok(true) => {
 				// Most items are made by the time the command returns; others (a shortcut, from its wizard) arrive
 				// later and are only listed.
-				self.reload_then_focus_where(true, move |model| {
-					model.entries().iter().position(|e| !before.contains(&e.name))
-				});
+				self.reload_then_rename_new(before);
 			}
 			Ok(false) => {}
 			Err(e) => {
@@ -491,15 +495,10 @@ impl ViewPane {
 		});
 	}
 
-	/// Lists the folder again now, rather than waiting for the watcher, then focuses and selects the item named
-	/// `name`: one just made.
-	pub fn reload_then_focus(self: &Rc<Self>, name: String) {
-		self.reload_then_focus_where(false, move |model| model.index_of(&name));
-	}
-
-	/// Like [`Self::reload_then_focus`], focusing the item `pick` chooses; then, when `rename`, opens its name for
-	/// editing, unless another window (a wizard the New command opened) is in front.
-	fn reload_then_focus_where(self: &Rc<Self>, rename: bool, pick: impl FnOnce(&View) -> Option<usize> + 'static) {
+	/// Lists the folder again now, rather than waiting for the watcher, then focuses and selects the first item not
+	/// named in `before`, one just made, and opens its name for editing, unless another window (a wizard the New
+	/// command opened) is in front.
+	fn reload_then_rename_new(self: &Rc<Self>, before: HashSet<String>) {
 		let generation = self.generation.get();
 		let location = self.model.borrow().current().clone();
 		let pane = Rc::clone(self);
@@ -513,16 +512,16 @@ impl ViewPane {
 			if let Ok(entries) = listed {
 				pane.refresh(entries);
 			}
-			let index = pick(&pane.model.borrow());
+			let index = pane.model.borrow().entries().iter().position(|e| !before.contains(&e.name));
 			if let Some(index) = index {
 				pane.select_only(index);
 				// A new item: Undo sends it to the Recycle Bin.
 				let path = pane.model.borrow().path(index);
-				if let Some(path) = path.filter(|_| rename) {
+				if let Some(path) = path {
 					pane.state.borrow_mut().history.record(Direction::Do, undo::undo_new(path));
 				}
 				// SAFETY: a plain query.
-				if rename && unsafe { GetForegroundWindow() } == pane.owner() {
+				if unsafe { GetForegroundWindow() } == pane.owner() {
 					pane.edit_name(index, None);
 				}
 			}
